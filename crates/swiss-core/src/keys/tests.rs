@@ -1,6 +1,8 @@
 use rune_json::Value;
+use zeroize::Zeroizing;
 
 use super::*;
+use crate::base64::{self, Alphabet};
 use crate::pubkey::PublicKey;
 
 fn json(text: &str) -> Value {

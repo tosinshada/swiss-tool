@@ -1,198 +1,13 @@
-//! Makes key pairs and random secrets from the operating system's random source, and writes
-//! them as PEM (PKCS#8 and SubjectPublicKeyInfo), OpenSSH or JSON Web Keys.
-//!
-//! Private material is held in types that wipe themselves on drop, and private text is returned
-//! as `Zeroizing<String>`.
-
-use std::fmt;
+//! Writing key pairs as PEM, OpenSSH or JWK, and the RFC 7638 thumbprint.
 
 use der::Decode;
 use der::pem::LineEnding;
-use getrandom::SysRng;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::base64::{self, Alphabet};
 
-#[cfg(test)]
-mod tests;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum KeyType {
-    #[default]
-    Rsa,
-    Ec,
-    Ed25519,
-    Secret,
-}
-
-impl KeyType {
-    pub const ALL: [KeyType; 4] = [KeyType::Rsa, KeyType::Ec, KeyType::Ed25519, KeyType::Secret];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            KeyType::Rsa => "RSA",
-            KeyType::Ec => "EC",
-            KeyType::Ed25519 => "Ed25519",
-            KeyType::Secret => "Secret",
-        }
-    }
-
-    /// The sizes offered, in bits: RSA modulus, EC curve or secret length. Empty for Ed25519.
-    pub fn sizes(self) -> &'static [u16] {
-        match self {
-            KeyType::Rsa => &[2048, 3072, 4096],
-            KeyType::Ec => &[256, 384],
-            KeyType::Ed25519 => &[],
-            KeyType::Secret => &[128, 256, 512],
-        }
-    }
-
-    /// The size selected when the type is chosen.
-    pub fn default_size(self) -> u16 {
-        match self {
-            KeyType::Rsa => 3072,
-            KeyType::Ec | KeyType::Secret => 256,
-            KeyType::Ed25519 => 255,
-        }
-    }
-
-    /// "3072 bits", "P-256".
-    pub fn size_label(self, bits: u16) -> String {
-        match self {
-            KeyType::Ec => format!("P-{bits}"),
-            _ => format!("{bits} bits"),
-        }
-    }
-
-    pub fn formats(self) -> &'static [Format] {
-        match self {
-            KeyType::Secret => &[Format::Hex, Format::Base64],
-            _ => &[Format::Pem, Format::OpenSsh, Format::Jwk],
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Format {
-    #[default]
-    Pem,
-    OpenSsh,
-    Jwk,
-    Hex,
-    Base64,
-}
-
-impl Format {
-    pub fn label(self) -> &'static str {
-        match self {
-            Format::Pem => "PEM (PKCS#8)",
-            Format::OpenSsh => "OpenSSH",
-            Format::Jwk => "JWK",
-            Format::Hex => "Hex",
-            Format::Base64 => "Base64",
-        }
-    }
-}
-
-/// A generated key pair. Each variant wipes its private key on drop.
-pub enum KeyPair {
-    Rsa(Box<rsa::PrivateKey>),
-    P256(p256::SecretKey),
-    P384(p384::SecretKey),
-    Ed25519(ed25519_dalek::SigningKey),
-}
-
-impl fmt::Debug for KeyPair {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "KeyPair({})", self.describe())
-    }
-}
-
-/// What Generate made.
-#[derive(Debug)]
-// One is made per Generate and moved a few times, so boxing the pair would gain nothing.
-#[allow(clippy::large_enum_variant)]
-pub enum Generated {
-    Pair(KeyPair),
-    Secret(Zeroizing<Vec<u8>>),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KeyError(pub String);
-
-impl fmt::Display for KeyError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-fn failed(what: &str) -> KeyError {
-    KeyError(format!("The key could not be {what}. Try again."))
-}
-
-fn random_bytes(len: usize) -> Result<Zeroizing<Vec<u8>>, KeyError> {
-    let mut bytes = Zeroizing::new(vec![0u8; len]);
-    getrandom::fill(&mut bytes).map_err(|_| KeyError("The system random source failed.".into()))?;
-    Ok(bytes)
-}
-
-/// Makes a new key or secret. RSA 4096 takes seconds: call it off the UI thread.
-pub fn generate(kind: KeyType, bits: u16) -> Result<Generated, KeyError> {
-    let unsupported = || KeyError(format!("{} {bits} is not offered.", kind.label()));
-    match kind {
-        KeyType::Rsa => {
-            if !kind.sizes().contains(&bits) {
-                return Err(unsupported());
-            }
-            let key =
-                rsa::PrivateKey::new(&mut SysRng, usize::from(bits)).map_err(|_| failed("made"))?;
-            Ok(Generated::Pair(KeyPair::Rsa(Box::new(key))))
-        }
-        KeyType::Ec => {
-            // A random scalar is valid unless it is zero or not below the group order, which
-            // happens with negligible probability; try again if it does.
-            for _ in 0..8 {
-                let pair = match bits {
-                    256 => {
-                        let bytes = random_bytes(32)?;
-                        p256::SecretKey::from_slice(&bytes).ok().map(KeyPair::P256)
-                    }
-                    384 => {
-                        let bytes = random_bytes(48)?;
-                        p384::SecretKey::from_slice(&bytes).ok().map(KeyPair::P384)
-                    }
-                    _ => return Err(unsupported()),
-                };
-                if let Some(pair) = pair {
-                    return Ok(Generated::Pair(pair));
-                }
-            }
-            Err(failed("made"))
-        }
-        KeyType::Ed25519 => {
-            let seed = random_bytes(32)?;
-            let seed: &[u8; 32] = seed.as_slice().try_into().map_err(|_| failed("made"))?;
-            Ok(Generated::Pair(KeyPair::Ed25519(
-                ed25519_dalek::SigningKey::from_bytes(seed),
-            )))
-        }
-        KeyType::Secret => {
-            if !kind.sizes().contains(&bits) {
-                return Err(unsupported());
-            }
-            Ok(Generated::Secret(random_bytes(usize::from(bits / 8))?))
-        }
-    }
-}
-
-/// A secret as lower-case hex or standard padded Base64.
-pub fn secret_text(bytes: &[u8], format: Format) -> Zeroizing<String> {
-    Zeroizing::new(match format {
-        Format::Base64 => base64::encode(bytes, Alphabet::Standard),
-        _ => bytes.iter().map(|b| format!("{b:02x}")).collect(),
-    })
-}
+use super::{Format, KeyError, KeyPair, KeyType, failed};
 
 fn b64url(bytes: &[u8]) -> String {
     base64::encode(bytes, Alphabet::UrlSafe)
@@ -236,36 +51,6 @@ pub fn thumbprint(required: &[(&str, String)]) -> String {
 }
 
 impl KeyPair {
-    pub fn kind(&self) -> KeyType {
-        match self {
-            KeyPair::Rsa(_) => KeyType::Rsa,
-            KeyPair::P256(_) | KeyPair::P384(_) => KeyType::Ec,
-            KeyPair::Ed25519(_) => KeyType::Ed25519,
-        }
-    }
-
-    pub fn bits(&self) -> u16 {
-        match self {
-            KeyPair::Rsa(key) => {
-                use rsa::traits::PublicKeyParts;
-                key.size() as u16 * 8
-            }
-            KeyPair::P256(_) => 256,
-            KeyPair::P384(_) => 384,
-            KeyPair::Ed25519(_) => 255,
-        }
-    }
-
-    /// "RSA 3072", "EC P-256", "Ed25519".
-    pub fn describe(&self) -> String {
-        match self {
-            KeyPair::Rsa(_) => format!("RSA {}", self.bits()),
-            KeyPair::P256(_) => "EC P-256".to_owned(),
-            KeyPair::P384(_) => "EC P-384".to_owned(),
-            KeyPair::Ed25519(_) => "Ed25519".to_owned(),
-        }
-    }
-
     fn spki_der(&self) -> Result<Vec<u8>, KeyError> {
         use pkcs8::EncodePublicKey;
         let doc = match self {
@@ -482,6 +267,3 @@ impl KeyPair {
         }
     }
 }
-
-/// The name Save suggests for a secret.
-pub const SECRET_FILE_NAME: &str = "secret.txt";

@@ -42,6 +42,10 @@ rqrr = { version = "0.11.0", default-features = false }
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# Modules with child files use `name/mod.rs`, never `name.rs` beside a `name/` folder.
+[workspace.lints.clippy]
+self_named_module_files = "warn"
+
 [profile.dev.package."*"]
 debug = false
 

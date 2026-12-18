@@ -1,4 +1,7 @@
+use super::details::{escape_dn_value, serial};
+use super::open::contains;
 use super::*;
+use crate::pem;
 use crate::when::DESIGN_NOW;
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/certs/");

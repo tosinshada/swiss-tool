@@ -1,4 +1,9 @@
+use rune_json::Value;
+use zeroize::Zeroizing;
+
 use super::*;
+use crate::base64::{self, Alphabet};
+use crate::pubkey::{KeyError, PublicKey};
 use crate::when::DESIGN_NOW;
 
 fn fixture(path: &str) -> String {
