@@ -1,0 +1,257 @@
+//! The JWT tool: decode a token, show its claims with readable times, and check its signature.
+//!
+//! Everything is worked out as the person types; tokens and keys are small. The token, secret and
+//! public key are held in memory only, for as long as the app is open.
+
+mod view;
+
+pub use view::page;
+
+use std::time::Duration;
+
+use rune::{ClipboardContent, LiveRegion, TextEdit, Tx};
+use swiss_core::jwt::{
+    self, Algorithm, KeyInput, KeyKind, Outcome, ParseError, SecretEncoding, Token,
+};
+
+use crate::State;
+use crate::clock::REFRESH;
+use crate::ui::json_lines;
+
+/// How long a Copy button says Copied.
+const COPIED_FOR: f64 = 2.0;
+
+/// Which Copy button last copied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Copied {
+    Token,
+    Header,
+    Payload,
+}
+
+pub struct Jwt {
+    pub input: TextEdit,
+    /// The decoded token, or why the input is not one.
+    pub decoded: Result<Token, ParseError>,
+    /// Secret or Public key.
+    pub key_kind: KeyKind,
+    /// The person picked Secret or Public key; until then it follows the token's `alg`.
+    pub key_kind_chosen: bool,
+    /// Hidden until Show.
+    pub secret: TextEdit,
+    pub encoding: SecretEncoding,
+    pub public: TextEdit,
+    /// The signature result for the current token and key.
+    pub outcome: Outcome,
+    /// The "Verification key" dialog is open.
+    pub dialog_open: bool,
+    /// Which Copy says Copied, until when (window clock seconds).
+    pub copied: Option<(Copied, f64)>,
+    /// A short note under the token: nothing to paste.
+    pub note: Option<String>,
+    /// When (window clock seconds) relative times next refresh.
+    refresh_at: Option<f64>,
+}
+
+impl Default for Jwt {
+    fn default() -> Self {
+        let mut secret = TextEdit::default();
+        secret.set_secure(true);
+        Jwt {
+            input: TextEdit::default(),
+            decoded: Err(ParseError::Empty),
+            key_kind: KeyKind::Secret,
+            key_kind_chosen: false,
+            secret,
+            encoding: SecretEncoding::Text,
+            public: TextEdit::default(),
+            outcome: Outcome::NotChecked { problem: None },
+            dialog_open: false,
+            copied: None,
+            note: None,
+            refresh_at: None,
+        }
+    }
+}
+
+impl Jwt {
+    /// Decodes the input again and checks the signature. Called after every edit.
+    pub fn recompute(&mut self) {
+        self.copied = None;
+        self.decoded = jwt::parse(&self.input.text);
+        if !self.key_kind_chosen
+            && let Ok(token) = &self.decoded
+            && let Ok(alg) = Algorithm::from_alg(token.alg())
+            && let Some(kind) = alg.key_kind()
+        {
+            self.key_kind = kind;
+        }
+        self.recheck();
+    }
+
+    /// Checks the signature again after the key changes.
+    pub fn recheck(&mut self) {
+        self.outcome = match &self.decoded {
+            Ok(token) => jwt::check(token, self.key_input()),
+            Err(_) => Outcome::NotChecked { problem: None },
+        };
+    }
+
+    /// What the dialog currently holds, for the chosen kind.
+    pub fn key_input(&self) -> KeyInput<'_> {
+        match self.key_kind {
+            KeyKind::Secret => KeyInput::Secret {
+                text: &self.secret.text,
+                encoding: self.encoding,
+            },
+            KeyKind::PublicKey => KeyInput::Public(&self.public.text),
+        }
+    }
+
+    /// Whether a key has been entered for the chosen kind: Add key becomes Change key.
+    pub fn has_key(&self) -> bool {
+        let text = match self.key_kind {
+            KeyKind::Secret => &self.secret.text,
+            KeyKind::PublicKey => &self.public.text,
+        };
+        !text.trim().is_empty()
+    }
+
+    /// What the key text is wrong with, for the dialog.
+    pub fn key_problem(&self) -> Option<String> {
+        if let Outcome::NotChecked { problem } = &self.outcome {
+            return problem.clone();
+        }
+        if self.decoded.is_err() && self.has_key() {
+            // No token to check against: still say when the key text can't be read.
+            if let KeyInput::Secret { text, encoding } = self.key_input() {
+                return jwt::secret_bytes(text, encoding).err();
+            }
+            return jwt::read_public(&self.public.text)
+                .err()
+                .map(|e| e.to_string());
+        }
+        None
+    }
+
+    pub fn set_text(&mut self, text: &str) {
+        self.input.replace_text(text);
+        self.note = None;
+        self.recompute();
+    }
+
+    /// Empties the token. The key stays, so the next token can be checked with it.
+    pub fn clear(&mut self) {
+        self.input.replace_text("");
+        self.note = None;
+        self.refresh_at = None;
+        self.recompute();
+    }
+
+    pub fn set_key_kind(&mut self, kind: KeyKind) {
+        self.key_kind = kind;
+        self.key_kind_chosen = true;
+        self.recheck();
+    }
+
+    pub fn set_encoding(&mut self, encoding: SecretEncoding) {
+        self.encoding = encoding;
+        self.recheck();
+    }
+
+    /// Whether the token has a time claim, so its notes go stale.
+    pub fn has_time_claims(&self) -> bool {
+        self.decoded.as_ref().is_ok_and(|t| {
+            ["iat", "nbf", "exp"]
+                .iter()
+                .any(|c| t.payload.get(c).is_some())
+        })
+    }
+
+    /// Ends Copied, and redraws every [`REFRESH`] while relative times are shown. Returns whether
+    /// anything changed.
+    pub fn poll(&mut self, showing: bool, clock: f64, tx: &mut Tx) -> bool {
+        let mut changed = false;
+        if self.copied.is_some_and(|(_, until)| clock >= until) {
+            self.copied = None;
+            changed = true;
+        }
+        if showing && self.has_time_claims() {
+            match self.refresh_at {
+                Some(at) if clock < at => {}
+                due => {
+                    changed |= due.is_some();
+                    self.refresh_at = Some(clock + REFRESH.as_secs_f64());
+                    tx.wake_after(REFRESH);
+                }
+            }
+        } else {
+            self.refresh_at = None;
+        }
+        changed
+    }
+
+    /// The header or payload as the card shows it, for Copy.
+    pub fn json_text(&self, which: Copied) -> Option<String> {
+        let token = self.decoded.as_ref().ok()?;
+        let value = match which {
+            Copied::Header => &token.header,
+            Copied::Payload => &token.payload,
+            Copied::Token => return Some(self.input.text.clone()),
+        };
+        let lines: Vec<String> = json_lines(value).into_iter().map(|l| l.text).collect();
+        Some(lines.join("\n"))
+    }
+}
+
+// Handlers for the page's controls.
+
+pub fn paste(_: &mut State, tx: &mut Tx) {
+    tx.read_clipboard(|s: &mut State, content: &ClipboardContent, tx: &mut Tx| {
+        let text = content.text();
+        if text.trim().is_empty() {
+            s.jwt.note = Some("There is no text on the clipboard to paste.".into());
+            tx.announce(
+                "There is no text on the clipboard to paste.",
+                LiveRegion::Polite,
+            );
+        } else {
+            s.jwt.set_text(text);
+        }
+    });
+}
+
+pub fn copy(which: Copied) -> impl Fn(&mut State, &mut Tx) + Clone {
+    move |s: &mut State, tx: &mut Tx| {
+        let Some(text) = s.jwt.json_text(which) else {
+            return;
+        };
+        tx.copy_then(text, move |s: &mut State, result, tx: &mut Tx| {
+            if result.is_ok() {
+                s.jwt.copied = Some((which, tx.clock() + COPIED_FOR));
+                tx.wake_after(Duration::from_secs_f64(COPIED_FOR));
+                tx.announce("Copied", LiveRegion::Polite);
+            }
+        });
+    }
+}
+
+pub fn open_dialog(s: &mut State, _: &mut Tx) {
+    s.jwt.dialog_open = true;
+}
+
+pub fn close_dialog(s: &mut State, tx: &mut Tx) {
+    s.jwt.dialog_open = false;
+    tx.announce(
+        format!("{}. {}", s.jwt.outcome.title(), s.jwt.outcome.explanation()),
+        LiveRegion::Polite,
+    );
+}
+
+pub fn toggle_secret_shown(s: &mut State, _: &mut Tx) {
+    let shown = s.jwt.secret.is_masked();
+    s.jwt.secret.set_revealed(shown);
+}
+
+#[cfg(test)]
+mod tests;

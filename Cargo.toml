@@ -15,8 +15,52 @@ rune-base64 = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1
 rune-json = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
 swiss-core = { path = "crates/swiss-core" }
 
+# Cryptography: one RustCrypto release line (rand_core 0.10, digest 0.11, signature 3).
+# Check each crate for advisories before changing a version: see docs/security-advisories.md.
+rsa = { version = "0.10.0", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15"] }
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std"] }
+p384 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize", "pkcs8", "pem", "rand_core"] }
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+hmac = "0.13.0"
+pkcs1 = { version = "0.8.0", features = ["pem", "std"] }
+pkcs8 = { version = "0.11.0", features = ["pem", "std"] }
+spki = { version = "0.8.1", features = ["pem", "std"] }
+der = { version = "0.8.3", features = ["pem", "std", "oid"] }
+rand_core = "0.10.1"
+getrandom = { version = "0.4.4", features = ["sys_rng"] }
+zeroize = { version = "1.9.2", features = ["std"] }
+ssh-key = { version = "0.7.0", default-features = false, features = ["std", "ecdsa", "ed25519", "p256", "p384", "rsa"] }
+
+# Certificates and QR codes.
+x509-parser = "0.18.1"
+p12-keystore = "0.4.3"
+qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
+rqrr = { version = "0.11.0", default-features = false }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [profile.dev.package."*"]
 debug = false
+
+# Key generation and signature checks are far too slow unoptimised (RSA 4096 takes minutes).
+[profile.dev.package.rsa]
+opt-level = 3
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+[profile.dev.package.crypto-primes]
+opt-level = 3
+[profile.dev.package.primefield]
+opt-level = 3
+[profile.dev.package.p256]
+opt-level = 3
+[profile.dev.package.p384]
+opt-level = 3
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.rqrr]
+opt-level = 3

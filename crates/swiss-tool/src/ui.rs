@@ -5,6 +5,10 @@ use rune::{El, Icon, IntoPressHandler, col, el, icon, row, text};
 use crate::State;
 use crate::theme::{Theme, ty};
 
+mod controls;
+#[allow(unused_imports)]
+pub use controls::*;
+
 /// A 28-point button: card fill and border, or the accent fill when `primary`.
 fn base_button(key: impl Into<String>, label: &str, primary: bool, t: &Theme) -> El {
     let w = &t.w;

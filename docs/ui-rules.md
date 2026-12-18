@@ -91,6 +91,28 @@ to where it was when it closes. A focused text box draws a 2-point accent line a
 | Narrow | Under 720 points of content width, input and output stack and the page scrolls. Under 800 points of window width, the sidebar hides behind a "Show navigation" button. | `base64-narrow` |
 | Notes | Short notes for a refused file, an empty clipboard or several dropped files appear under the input and are announced politely. | (tested headlessly) |
 
+## States, as built for JWT, certificates, keys and QR codes
+
+These pages reuse the Base64 states above (empty hints, Copied for two seconds, notes announced
+politely, cards stacking under 720 points of content width): `jwt-empty` is the Base64 empty
+state, with "Paste a token to decode it". The `settings` scene adds one row, Clear copied secrets,
+whose choice the hidden-secret note below follows. These states are new.
+
+| State | What shows | Scene |
+|---|---|---|
+| Validity banner | Above a decoded token, or as the certificate's status line. An expired or not-yet-valid token gets a warning banner with a clock icon, such as "Expired" and "This token expired 2 hours ago, at …". A token that is current gets no banner. A certificate always shows a status box: "Valid" with "Expires in 41 days, on 28 Jan 2027." on `ok_bg` with a check, or "Expired" or "Not valid yet" on `bad_bg` with an error icon. Dates are in UTC. | `jwt-expired`, `cert-chain` |
+| Signature results | The JWT signature card shows one of five results, as a status: **Signature verified** (`ok_bg`, shield check), **Signature does not match** (`bad_bg`, shield cross, "The token was changed or signed with another key."), **Not checked** (`sel`, key icon, "Add the secret or public key to check the signature"), **Can't check** (`warn_bg`, with the reason) and **Not signed** (`warn_bg`, "The algorithm is none, so anyone could have written this token"). | `jwt-verified`, `jwt-expired`, `jwt-error` |
+| Key dialog | A modal dialog labelled "Verification key", with a Secret or Public key choice. A secret field is masked. The key is kept in memory and never saved; Escape closes it and focus returns to Add key. | `jwt-key-dialog` |
+| Hidden secrets | Private keys and secrets show as a card with a "Hidden" status and no text. Show reveals the text in `MONO`; the status changes to "Shown". Leaving the page or making a new key hides it again. Copy works while hidden and uses the expiring secret copy; a note under the cards says when the clipboard clears, following Settings. | `keys-rsa`, `keys-revealed`, `keys-secret` |
+| Password dialog | A modal dialog labelled "Enter the password", saying "{file} is protected. The password is used once to open it and is never saved." A wrong password keeps the dialog open with "That password didn't open the file." as an alert. Escape or Cancel closes it and focus returns to Open file. | `cert-password`, `cert-wrong-password` |
+| Drop area | A dashed box with a file icon, a title ("Drop a certificate here", "Drop an image here"), the accepted formats and the Open and Paste buttons. While files are dragged over the page its border turns accent and 2 points wide. Several files open the first, with a note. | `cert-empty`, `qr-read-empty` |
+| Generating | RSA 4096 and other slow keys show a card with the status "Generating RSA 4096 key" and a short explanation. Generate is disabled until it lands; changing the type or size cancels it. The result is announced, without any key material. | `keys-generating` |
+| Empty key | Before the first Generate, one card says "Choose a type and select Generate". | `keys-empty` |
+| QR preview | The code is drawn black on a white box in both themes, scaled without smoothing, and described to screen readers as "QR code for …". With no content the box shows "Type text or a URL to make a code" and the exports are disabled. | `qr-make` |
+| Too long | An error under the content says how much the chosen error correction holds and which level fits, such as "This is too long for High error correction, which holds up to 1,273 characters. Medium error correction fits it." The preview says "No preview". | `qr-too-long` |
+| QR results | The opened image beside a Results card listing each decoded text with its own Copy. With no code found, the image stays and a status suggests cropping closer or a sharper image. An unsupported or damaged file is an alert, and the image that was open stays. | `qr-read-result` |
+| Extensions | Certificate extensions show the first few with "Show all N" to expand. | `cert-extensions` |
+
 ## Accepted gaps
 
 - **Segmented controls** are drawn by the app (`ui::segmented`) rather than a kit component, to
@@ -98,3 +120,19 @@ to where it was when it closes. A focused text box draws a 2-point accent line a
 - **Narrow windows** use the app's own slide-in navigation (`view::narrow_layout`) rather than
   `SplitView::sidebar_peek`, so the drawer, its scrim and its focus behave like search.
 - **Disabled primary buttons** are the accent at 45% opacity rather than a grey fill.
+
+Approved with the step 4 screens on 18 December 2026:
+
+- **Dark success background** (`ok_bg`, behind Signature verified and a valid certificate) is not
+  the exact colour of the dark canvas.
+- **Certificate expiry** in `cert-chain` reads "41 days" where the canvas says 42, and the `.pfx`
+  size reads 4.5 KB where the canvas shows another size: the app shows what the test fixture
+  really holds.
+- **Dialogs** (the verification key and password dialogs) are centred on the whole window.
+- **Size and Format menus** on the key generator and QR code pages are Rune's 28-point field
+  select, centred in a 32-point row, rather than 32 points tall.
+- **QR too long** suggests the highest lower level that fits, such as Medium for 2,000
+  characters at High.
+- **Screens the canvas did not draw** follow the patterns of the drawn ones: the key dialog
+  (`jwt-key-dialog`), the empty certificate viewer (`cert-empty`) and QR Read (`qr-read-empty`,
+  `qr-read-result`).

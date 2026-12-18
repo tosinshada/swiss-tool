@@ -1,9 +1,11 @@
 // Release builds open without a console window behind them.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clock;
 mod pages;
 mod prefs;
 mod scenes;
+mod secrets;
 mod shell;
 mod state;
 mod theme;
@@ -24,8 +26,20 @@ pub fn spec() -> AppSpec<State> {
         scenes: scenes::SCENES,
         min_size: Some(MIN_WINDOW),
         families: (theme::SANS_FAMILIES, theme::MONO_FAMILIES),
-        setup: Some(|s, waker| s.base64.setup(waker)),
-        poll: Some(|s, clock, _tx| s.base64.poll(clock)),
+        setup: Some(|s, waker| {
+            s.base64.setup(waker.clone());
+            s.certificate.setup(waker.clone());
+            s.keys.setup(waker.clone());
+            s.qr.setup(waker);
+        }),
+        poll: Some(|s, clock, tx| {
+            let showing_jwt = matches!(s.page, state::Page::Tool(t) if t.id == "jwt");
+            let base64 = s.base64.poll(clock);
+            let certificate = s.certificate.poll(clock, tx);
+            let keys = s.keys.poll(s.clock.now(), clock, tx);
+            let qr = s.qr.poll(clock, tx);
+            s.jwt.poll(showing_jwt, clock, tx) || base64 || certificate || keys || qr
+        }),
         ..AppSpec::new("Swiss Tool", WINDOW, State::default, view::view)
     }
 }

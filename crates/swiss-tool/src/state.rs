@@ -6,10 +6,16 @@ use rune_kit::shell::PaneState;
 use swiss_core::catalog::{self, Group, Tool};
 use swiss_core::history::History;
 
+use crate::clock::Clock;
 use crate::prefs::{Saved, Store};
+use crate::secrets::ClearAfter;
 use crate::shell::search::Search;
 use crate::theme::ThemeSetting;
 use crate::tools::base64::Base64;
+use crate::tools::certificate::Certificate;
+use crate::tools::jwt::Jwt;
+use crate::tools::keys::Keys;
+use crate::tools::qr::Qr;
 
 /// The default sidebar width, and the range it can be dragged to.
 pub const SIDEBAR_WIDTH: f32 = 248.0;
@@ -40,6 +46,8 @@ impl Page {
 pub struct State {
     pub page: Page,
     pub theme: ThemeSetting,
+    /// How long copied private material stays on the clipboard.
+    pub clear_secrets_after: ClearAfter,
     pub history: History,
     /// Sidebar groups that are open, in the order they were opened.
     pub open_groups: Vec<Group>,
@@ -50,16 +58,27 @@ pub struct State {
     pub search: Option<Search>,
     /// The theme list on the Settings page.
     pub theme_picker: SelectState,
+    /// The "Clear copied secrets" list on the Settings page.
+    pub clear_after_picker: SelectState,
     /// Settings shows "History cleared" until the user leaves the page.
     pub history_cleared: bool,
     pub base64: Base64,
+    pub jwt: Jwt,
+    pub certificate: Certificate,
+    pub keys: Keys,
+    pub qr: Qr,
     pub store: Store,
+    /// "Now" for relative times: the real time in the app, fixed in tests and scenes.
+    pub clock: Clock,
 }
 
 impl Default for State {
     /// Defaults with nothing saved or read: for tests, scenes and headless runs.
     fn default() -> Self {
-        State::from_saved(Saved::default(), Store::memory())
+        State {
+            clock: Clock::DESIGN,
+            ..State::from_saved(Saved::default(), Store::memory())
+        }
     }
 }
 
@@ -74,6 +93,7 @@ impl State {
         State {
             page: Page::Home,
             theme: saved.theme,
+            clear_secrets_after: saved.clear_secrets_after,
             history: saved.history,
             open_groups: saved.open_groups.unwrap_or_default(),
             sidebar: PaneState::new(SIDEBAR_WIDTH)
@@ -82,9 +102,15 @@ impl State {
             nav_open: false,
             search: None,
             theme_picker: SelectState::default(),
+            clear_after_picker: SelectState::default(),
             history_cleared: false,
             base64: Base64::default(),
+            jwt: Jwt::default(),
+            certificate: Certificate::default(),
+            keys: Keys::default(),
+            qr: Qr::default(),
             store,
+            clock: Clock::System,
         }
     }
 
@@ -99,6 +125,8 @@ impl State {
                 self.store.save_open_groups(&self.open_groups);
             }
         }
+        // Private material is hidden again whenever the page changes.
+        self.keys.hide();
         self.page = page;
         self.nav_open = false;
         self.history_cleared = false;
@@ -143,6 +171,11 @@ impl State {
         self.theme = theme;
         self.store.save_theme(theme);
         tx.set_color_scheme(theme.color_scheme());
+    }
+
+    pub fn set_clear_secrets_after(&mut self, setting: ClearAfter) {
+        self.clear_secrets_after = setting;
+        self.store.save_clear_secrets_after(setting);
     }
 
     /// Saves what is only written when the window closes.

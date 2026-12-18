@@ -1,0 +1,30 @@
+{
+  "keys": [
+    {
+      "kty": "RSA",
+      "kid": "2026-11-signing",
+      "n": "ozT5KSTpW6bJAGcwXKx2DsW3REcG2wkR3FrrhjSfhPfjxmBHXyrqj-ZmiM1AmUDD5dEIho1yEsQ6cw6GYOSVz6EDYuZKzEoZ_tju4KfcE4uhlMvLB-kLQFPGSvsBiHPQINkOVYFRU8LI7NbhA23iHxW422FyhFSKhmnAkikMN9VFPHBCtIuqNkmGhuIsk7TZgCTk6qXcTDC1EpRPBLMES0iaWRuQniPD5nJ71TiW3bZ25R6jJ13TJyqAPYiFVeUJ7PKDN4QG3L23nzA6nMtCWlOXreZYit10eZw8l34p1p7nh-azA0sLtaYDnr_mI2R-eFSlGx083TVmmxbq4A66VQ",
+      "e": "AQAB"
+    },
+    {
+      "kty": "EC",
+      "kid": "p256-test",
+      "crv": "P-256",
+      "x": "IzDlf1Kfj0YVTUXkvQg2SwoumTsaGjUwk_vM-VUuWCk",
+      "y": "u0DQytM-6rNVDmpACwbmtddVgFosqkRxitMHFpc71oc"
+    },
+    {
+      "kty": "EC",
+      "kid": "p384-test",
+      "crv": "P-384",
+      "x": "sC8yMALqwyYv1ITzHwY1VA2wedF6hMqnyEBfuX9MKMvXqBKklyEka_i4_4hxMLQC",
+      "y": "G3u7hcUOHeSaPrtTDlK1zASmBBpjr6H_4IDiXUdFBvbvMWOdDrrshYNDX1kKeE3c"
+    },
+    {
+      "kty": "OKP",
+      "kid": "ed25519-test",
+      "crv": "Ed25519",
+      "x": "PZiP4LtwDlu8v8pQcTgk8_mwy4VxYZWv1ipBDk5ZN4k"
+    }
+  ]
+}

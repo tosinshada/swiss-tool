@@ -34,7 +34,7 @@ pub(crate) fn click(rt: &mut Runtime<State>, key: &str) {
 }
 
 /// Clicks the element with this role and accessible name.
-fn click_named(rt: &mut Runtime<State>, role: &str, name: &str) {
+pub(crate) fn click_named(rt: &mut Runtime<State>, role: &str, name: &str) {
     let el = rt
         .elements()
         .into_iter()
@@ -47,7 +47,7 @@ fn click_named(rt: &mut Runtime<State>, role: &str, name: &str) {
     rt.frame(1.0);
 }
 
-fn press(rt: &mut Runtime<State>, key: Key, mods: Mods) {
+pub(crate) fn press(rt: &mut Runtime<State>, key: Key, mods: Mods) {
     rt.key(KeyEvent { key, mods });
     rt.frame(0.016);
 }
@@ -59,7 +59,7 @@ fn ctrl() -> Mods {
     }
 }
 
-fn typed(rt: &mut Runtime<State>, text: &str) {
+pub(crate) fn typed(rt: &mut Runtime<State>, text: &str) {
     press(rt, Key::Text(text.into()), Mods::default());
 }
 
@@ -79,7 +79,7 @@ fn theme_shown(rt: &Runtime<State>) -> String {
 }
 
 /// The key of the focused element.
-fn focused(rt: &Runtime<State>) -> Option<String> {
+pub(crate) fn focused(rt: &Runtime<State>) -> Option<String> {
     rt.elements()
         .into_iter()
         .find(|e| e.focused)
@@ -87,7 +87,7 @@ fn focused(rt: &Runtime<State>) -> Option<String> {
 }
 
 /// Presses Tab until `key` has focus.
-fn tab_to(rt: &mut Runtime<State>, key: &str) {
+pub(crate) fn tab_to(rt: &mut Runtime<State>, key: &str) {
     for _ in 0..60 {
         if focused(rt).as_deref() == Some(key) {
             return;
@@ -393,6 +393,23 @@ fn choosing_dark_switches_at_once() {
     click_named(&mut rt, "option", "Dark");
     assert_eq!(rt.state.theme, ThemeSetting::Dark);
     assert_eq!(theme_shown(&rt), "theme-dark");
+}
+
+#[test]
+fn clear_copied_secrets_defaults_to_thirty_seconds_and_saves_a_choice() {
+    use crate::secrets::ClearAfter;
+    let dir = crate::prefs::tests::TempDir::new();
+    let store = crate::prefs::Store::at(dir.file());
+    let mut s = State::from_saved(store.load(), store);
+    s.go_at(Page::Settings, 0);
+    let mut rt = runtime_with(s, WINDOW, false);
+    let row = rt.accessibility_json().to_string();
+    assert!(row.contains("After 30 seconds"), "the default is shown");
+    click(&mut rt, "clear-secrets-select-trigger");
+    click_named(&mut rt, "option", "After 10 seconds");
+    assert_eq!(rt.state.clear_secrets_after, ClearAfter::TenSeconds);
+    let saved = crate::prefs::Store::at(dir.file()).load();
+    assert_eq!(saved.clear_secrets_after, ClearAfter::TenSeconds);
 }
 
 #[test]

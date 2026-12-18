@@ -34,9 +34,9 @@ The tools marked ★ are the ones you named. They get built first.
 
 | Tool | What it does in v1 |
 |---|---|
-| ★ JWT | Shows the header and claims, with dates in readable form and expired tokens flagged. Verifies signatures with a secret or public key (HS, RS, PS, ES and EdDSA families). |
+| ★ JWT | Shows the header and claims, with dates in readable form (in UTC) and expired tokens flagged. Verifies signatures with a secret or public key (HS, RS, PS, ES and EdDSA families). |
 | ★ Certificate viewer | Opens PEM (pasted or from a file), DER, and password-protected `.pfx` / `.p12` files, including chains. Shows subject, issuer, validity, alternative names, key details, extensions, and SHA-1 and SHA-256 fingerprints. For `.pfx` files, says whether a private key is included but does not display it. |
-| ★ Key generator | Creates RSA (2048, 3072, 4096), EC (P-256, P-384) and Ed25519 key pairs. Exports PEM or OpenSSH format. Also creates random secrets in hex or Base64. |
+| ★ Key generator | Creates RSA (2048, 3072, 4096), EC (P-256, P-384) and Ed25519 key pairs. Exports PEM (PKCS#8), OpenSSH or JWK format. Also creates random secrets in hex or Base64. |
 | Hash | MD5, SHA-1, SHA-2 and SHA-3 for text and files, with optional HMAC. Compares the result against an expected value. |
 | Password generator | Sets length and character types, and creates several at once. |
 
@@ -71,13 +71,14 @@ The tools marked ★ are the ones you named. They get built first.
 - **Live results:** output updates as you type. Slow work, such as RSA keys and large files, runs in the background.
 - **Input and output:** every tool supports paste and copy. Tools that take files also accept drag and drop.
 - **Errors:** invalid input gets a short explanation beside the field, and your input stays in place.
+- **Dates:** shown in UTC, with a relative time such as "2 hours ago" where it helps.
 - **Appearance:** light and dark themes that follow Windows, with a manual override.
 - **Keyboard and screen readers:** every tool works without a mouse, and controls are labelled.
 
 ## Privacy rules
 
 - The app makes no network requests.
-- It saves only settings (theme, open sidebar groups, sidebar width), favourites, recent tools (the tool's ID and when you opened it) and window position. Tool inputs and outputs are never saved unless you export them. A test checks that text typed into Base64 never reaches the settings file.
+- It saves only settings (theme, open sidebar groups, sidebar width, and when to clear copied secrets), favourites, recent tools (the tool's ID and when you opened it) and window position. Tool inputs and outputs are never saved unless you export them. A test checks that text typed into Base64 never reaches the settings file.
 - Passwords for `.pfx` files are used once to open the file and never saved.
 - Private keys and secrets are hidden until you reveal them, and are copied using Rune's expiring clipboard option.
 
@@ -143,7 +144,7 @@ This phase settles how the app looks and works before any tool is built. The scr
 1. **Foundation (done):** install Rust, get Rune's `hello` example rendering headlessly, and create the project.
 2. **UI design (done):** the phase above, ending with your approval.
 3. **First complete tool (done, 18 December 2026):** app shell, navigation and theme, with Base64 working end to end. This sets the pattern for the rest. The rules it settled are in [UI rules](ui-rules.md), and you approved the rendered screens against the canvas.
-4. **Your named tools:** JWT, certificate viewer, key generator and QR code.
+4. **Your named tools (done, 18 December 2026):** JWT, certificate viewer, key generator and QR code. You approved the rendered screens against the canvas, with the gaps listed in [UI rules](ui-rules.md), and checked them by hand in the real app.
 5. **Remaining tools:** the other 11, then smart paste.
 6. **Release:** accessibility pass, icon, and a portable Windows build.
 
@@ -151,4 +152,5 @@ This phase settles how the app looks and works before any tool is built. The scr
 
 - **Rune builds and renders headlessly on this PC**, using Rust 1.99.1 and the Visual Studio C++ tools. Scripted clicks work too.
 - **Clipboard, drag and drop, and file pickers** are covered by headless tests in step 3 (Paste and Copy through Rune's in-memory clipboard, Choose file and Save through scripted dialogs, drops through `drop_files`). They were also checked by hand in the real app on Windows on 18 December 2026, and all worked: paste and copy, the file picker, saving, dragging in a PNG and previewing it after decoding, the theme following into the title bar, and favourites, recent tools, theme and window position kept across a restart.
+- **Step 4 was checked by hand in the real app on Windows on 18 December 2026, and all checks passed:** a token verified with a pasted public key; a password-protected `.pfx` opened and a DER file dropped; a private key generated and copied, which Windows clipboard history (`Win+V`) did not list and which was cleared after the chosen time; a QR image copied into another app; a screenshot of a QR code pasted into Read; and PNG and SVG saved.
 - **Rune is pre-release.** We pin one revision and upgrade deliberately. The pinned revision is `24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a`.

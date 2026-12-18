@@ -55,6 +55,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .color(t.w.text),
         overlays,
     )
+    // Paste outside a text field: the QR code page reads a pasted image.
+    .on_paste_content(
+        |s: &mut State, content: &rune::ClipboardContent, _tx: &mut rune::Tx| {
+            if matches!(s.page, Page::Tool(tool) if tool.id == "qr") {
+                s.qr.paste(content);
+            }
+        },
+    )
 }
 
 /// The current page, and whether it scrolls as a whole.
@@ -75,6 +83,13 @@ fn page(
         Page::Settings => (settings::page(s, t, overlays), true),
         Page::Tool(tool) => match tool.id {
             "base64" => tools::base64::page(s, tool, t, main_width),
+            "jwt" => (tools::jwt::page(s, tool, t, main_width, overlays), true),
+            "certificate" => (
+                tools::certificate::page(s, tool, t, main_width, overlays),
+                true,
+            ),
+            "keys" => (tools::keys::page(s, tool, t, main_width, overlays), true),
+            "qr" => (tools::qr::page(s, tool, t, main_width, overlays), true),
             _ => (placeholder::page(s, tool, t), true),
         },
     }

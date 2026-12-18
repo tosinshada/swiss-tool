@@ -84,6 +84,8 @@ pub struct Workbench {
     pub field_border: Color,
     /// Selected and hovered rows.
     pub sel: Color,
+    /// The selected item in a chain or list of choices.
+    pub accent_soft: Color,
     pub text: Color,
     pub muted: Color,
     pub faint: Color,
@@ -121,6 +123,7 @@ impl Workbench {
                 field: c(0x1f1f1f),
                 field_border: c(0x3d3d3d),
                 sel: c(0x353535),
+                accent_soft: c(0x1f3442),
                 text: c(0xffffff),
                 muted: c(0xc8c8c8),
                 faint: c(0xa0a0a0),
@@ -153,6 +156,7 @@ impl Workbench {
                 field: c(0xfbfbfb),
                 field_border: c(0xd6d6d6),
                 sel: c(0xeaeaea),
+                accent_soft: c(0xe5eff9),
                 text: c(0x1b1b1b),
                 muted: c(0x5c5c5c),
                 faint: c(0x6e6e6e),
@@ -187,6 +191,8 @@ pub mod ty {
     pub const TITLE: TextStyle = TextStyle::new(28.0, 600.0).family(TITLE_FAMILY).lh(36.0);
     /// The app name in the sidebar.
     pub const APP_NAME: TextStyle = TextStyle::new(18.0, 600.0);
+    /// Dialog titles.
+    pub const SUBTITLE: TextStyle = TextStyle::new(18.0, 600.0);
     /// Navigation rows, search results, settings labels.
     pub const NAV: TextStyle = TextStyle::new(14.0, 400.0);
     pub const NAV_STRONG: TextStyle = TextStyle::new(14.0, 600.0);
@@ -339,6 +345,56 @@ pub mod icons {
         name: "swiss-history",
         view: 16.0,
         body: r#"<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5 5.5h6M5 8h6M5 10.5h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
+    };
+    pub static CLIPBOARD: Icon = Icon {
+        name: "swiss-clipboard",
+        view: 16.0,
+        body: r#"<path d="M5.5 2.75h-1.25a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1v-9.5a1 1 0 0 0-1-1H10.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><rect x="5.5" y="1.75" width="5" height="2" rx=".6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m6 8.25 4 4M10 8.25l-4 4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
+    };
+    pub static PASTE: Icon = Icon {
+        name: "swiss-paste",
+        view: 16.0,
+        body: r#"<rect x="3" y="3" width="10" height="11.25" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="5.75" y="1.5" width="4.5" height="3" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>"#,
+    };
+    pub static KEY: Icon = Icon {
+        name: "swiss-key",
+        view: 16.0,
+        body: r#"<circle cx="5.25" cy="10.75" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m7.4 8.6 6-6M11.2 4.8l1.6 1.6M9.6 6.4l1.2 1.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
+    };
+    pub static SHIELD_CHECK: Icon = Icon {
+        name: "swiss-shield-check",
+        view: 16.0,
+        body: r#"<path d="M8 1.75 2.75 3.6v4.1c0 3.1 2.2 5.6 5.25 6.55 3.05-.95 5.25-3.45 5.25-6.55V3.6L8 1.75Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="m5.6 8.1 1.7 1.7 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    };
+    pub static SHIELD_X: Icon = Icon {
+        name: "swiss-shield-x",
+        view: 16.0,
+        body: r#"<path d="M8 1.75 2.75 3.6v4.1c0 3.1 2.2 5.6 5.25 6.55 3.05-.95 5.25-3.45 5.25-6.55V3.6L8 1.75Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="m6.1 6.1 3.8 3.8M9.9 6.1l-3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
+    };
+    pub static WARNING: Icon = Icon {
+        name: "swiss-warning",
+        view: 16.0,
+        body: r#"<path d="M8 2.25 1.9 13h12.2L8 2.25Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3M8 11.4v.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>"#,
+    };
+    pub static INFO: Icon = Icon {
+        name: "swiss-info",
+        view: 16.0,
+        body: r#"<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.75v3.75M8 10.9v.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
+    };
+    pub static CLOSE: Icon = Icon {
+        name: "swiss-close",
+        view: 16.0,
+        body: r#"<path d="m3.75 3.75 8.5 8.5M12.25 3.75l-8.5 8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
+    };
+    pub static CHEVRON_RIGHT: Icon = Icon {
+        name: "swiss-chevron-right",
+        view: 16.0,
+        body: r#"<path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    };
+    pub static CHECK_CIRCLE: Icon = Icon {
+        name: "swiss-check-circle",
+        view: 16.0,
+        body: r#"<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m5.4 8.2 1.8 1.8 3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
     pub static FILE: Icon = Icon {
         name: "swiss-file",

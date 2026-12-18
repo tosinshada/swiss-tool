@@ -1,9 +1,11 @@
-//! Settings: the theme, the search shortcut, privacy notes and clearing recent history.
+//! Settings: the theme, the search shortcut, how long copied secrets stay, privacy notes and
+//! clearing recent history.
 
 use rune::{El, Icon, LiveRegion, col, icon, row, text};
 use rune_kit::{Select, SelectOption};
 
 use crate::State;
+use crate::secrets::ClearAfter;
 use crate::theme::{Theme, ThemeSetting, icons, ty};
 use crate::ui;
 
@@ -22,6 +24,23 @@ pub fn page(s: &State, t: &Theme, overlays: &mut Vec<El>) -> El {
         .on_choose(|s: &mut State, id: &str, tx: &mut rune::Tx| {
             if let Some(theme) = ThemeSetting::from_id(id) {
                 s.set_theme(theme, tx);
+            }
+        })
+        .build(&t.k, overlays);
+
+    let clear_choices: Vec<SelectOption> = ClearAfter::ALL
+        .iter()
+        .map(|c| SelectOption::new(c.id(), c.label()))
+        .collect();
+    let clear_select = Select::options("clear-secrets-select", &clear_choices)
+        .label("Clear copied secrets")
+        .current(Some(s.clear_secrets_after.id()))
+        .open_state(&s.clear_after_picker, |s: &mut State| {
+            &mut s.clear_after_picker
+        })
+        .on_choose(|s: &mut State, id: &str, _tx: &mut rune::Tx| {
+            if let Some(setting) = ClearAfter::from_id(id) {
+                s.set_clear_secrets_after(setting);
             }
         })
         .build(&t.k, overlays);
@@ -82,6 +101,16 @@ pub fn page(s: &State, t: &Theme, overlays: &mut Vec<El>) -> El {
         )
         .child(
             group("Privacy and security", t)
+                .child(
+                    setting(
+                        &icons::CLIPBOARD,
+                        "Clear copied secrets",
+                        "Empty the clipboard after you copy a private key, password or secret",
+                        Some(clear_select),
+                        t,
+                    )
+                    .key("setting-clear-secrets"),
+                )
                 .child(setting(
                     &icons::OFFLINE,
                     "Works offline",

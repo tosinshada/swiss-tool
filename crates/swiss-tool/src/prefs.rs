@@ -1,6 +1,6 @@
 //! Saved settings: what the app remembers between runs.
 //!
-//! Only the theme, favourite and recent tool IDs, open groups, the sidebar width and the window
+//! Only the theme, how long copied secrets stay on the clipboard, favourite and recent tool IDs, open groups, the sidebar width and the window
 //! placement are saved. Nothing typed, pasted, opened or produced in a tool is ever written here.
 
 use std::path::{Path, PathBuf};
@@ -11,6 +11,7 @@ use rune::prefs::Prefs;
 use swiss_core::catalog::Group;
 use swiss_core::history::History;
 
+use crate::secrets::ClearAfter;
 use crate::theme::ThemeSetting;
 
 /// The settings folder under `%APPDATA%`.
@@ -22,6 +23,7 @@ const PLACEMENT_INTERVAL: Duration = Duration::from_secs(1);
 mod key {
     pub const VERSION: &str = "version";
     pub const THEME: &str = "theme";
+    pub const CLEAR_SECRETS_AFTER: &str = "clear_secrets_after";
     pub const FAVOURITES: &str = "favourites";
     pub const RECENT: &str = "recent";
     pub const OPEN_GROUPS: &str = "open_groups";
@@ -44,6 +46,8 @@ type SavedPlacement = (
 #[derive(Clone, Debug, Default)]
 pub struct Saved {
     pub theme: ThemeSetting,
+    /// Missing (a file from before this setting) or unknown values load as the default.
+    pub clear_secrets_after: ClearAfter,
     pub history: History,
     /// `None` on first run, when only the current tool's group opens.
     pub open_groups: Option<Vec<Group>>,
@@ -104,6 +108,10 @@ impl Store {
                 .get::<String>(key::THEME)
                 .and_then(|id| ThemeSetting::from_id(&id))
                 .unwrap_or_default(),
+            clear_secrets_after: p
+                .get::<String>(key::CLEAR_SECRETS_AFTER)
+                .and_then(|id| ClearAfter::from_id(&id))
+                .unwrap_or_default(),
             history: History::from_saved(
                 favourites.iter().map(String::as_str),
                 recent.iter().map(|(id, at)| (id.as_str(), *at)),
@@ -121,6 +129,10 @@ impl Store {
 
     pub fn save_theme(&mut self, theme: ThemeSetting) {
         self.set(key::THEME, theme.id());
+    }
+
+    pub fn save_clear_secrets_after(&mut self, setting: ClearAfter) {
+        self.set(key::CLEAR_SECRETS_AFTER, setting.id());
     }
 
     /// Favourites and recent tools: IDs and times only.
@@ -219,4 +231,4 @@ fn keep_damaged_file(path: &Path) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

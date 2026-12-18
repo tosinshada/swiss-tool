@@ -121,7 +121,7 @@ pub fn relative_time(then: i64, now: i64) -> String {
         1 => "Yesterday".to_owned(),
         2..=6 => WEEKDAYS[weekday(then.div_euclid(DAY))].to_owned(),
         _ => {
-            let (year, month, day) = civil_from_days(then.div_euclid(DAY));
+            let (year, month, day) = crate::when::civil_from_days(then.div_euclid(DAY));
             format!("{day} {} {year}", MONTHS[(month - 1) as usize])
         }
     }
@@ -140,24 +140,11 @@ fn weekday(days: i64) -> usize {
     (days + 4).rem_euclid(7) as usize
 }
 
-/// Howard Hinnant's `civil_from_days`: days since 1970-01-01 to (year, month, day).
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month, day)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog::find;
+    use crate::when::civil_from_days;
 
     fn tool(id: &str) -> &'static Tool {
         find(id).expect("tool exists")

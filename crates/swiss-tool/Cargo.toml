@@ -9,6 +9,7 @@ publish.workspace = true
 rune = { workspace = true, features = ["native-file-dialog"] }
 rune-kit.workspace = true
 swiss-core.workspace = true
+zeroize.workspace = true
 
 [lints]
 workspace = true

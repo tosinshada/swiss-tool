@@ -51,6 +51,7 @@ fn settings_round_trip() {
     {
         let mut store = Store::at(dir.file());
         store.save_theme(ThemeSetting::Dark);
+        store.save_clear_secrets_after(crate::secrets::ClearAfter::TwoMinutes);
         store.save_history(&history);
         store.save_open_groups(&[Group::Security, Group::Text]);
         store.save_sidebar_width(300.0);
@@ -59,6 +60,10 @@ fn settings_round_trip() {
 
     let saved = Store::at(dir.file()).load();
     assert_eq!(saved.theme, ThemeSetting::Dark);
+    assert_eq!(
+        saved.clear_secrets_after,
+        crate::secrets::ClearAfter::TwoMinutes
+    );
     assert_eq!(saved.history, history);
     assert_eq!(saved.open_groups, Some(vec![Group::Security, Group::Text]));
     assert_eq!(saved.sidebar_width, Some(300.0));
@@ -157,5 +162,27 @@ fn window_moves_are_written_at_most_once_a_second() {
     assert_eq!(
         Store::at(dir.file()).load().window.unwrap().position,
         (3, 0)
+    );
+}
+
+#[test]
+fn a_step_3_file_without_the_secrets_setting_keeps_everything_else() {
+    use crate::secrets::ClearAfter;
+    let dir = TempDir::new();
+    std::fs::write(
+        dir.file(),
+        r#"{"version": 1, "theme": "dark", "favourites": ["jwt"], "recent": [["base64", 100]]}"#,
+    )
+    .unwrap();
+    let saved = Store::at(dir.file()).load();
+    assert_eq!(saved.theme, ThemeSetting::Dark);
+    assert_eq!(saved.history.favourites(), &[tool("jwt")]);
+    assert_eq!(saved.clear_secrets_after, ClearAfter::ThirtySeconds);
+
+    std::fs::write(dir.file(), r#"{"version": 1, "clear_secrets_after": "5m"}"#).unwrap();
+    assert_eq!(
+        Store::at(dir.file()).load().clear_secrets_after,
+        ClearAfter::ThirtySeconds,
+        "an unknown value loads as the default"
     );
 }
