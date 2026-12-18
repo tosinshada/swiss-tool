@@ -33,6 +33,17 @@ getrandom = { version = "0.4.4", features = ["sys_rng"] }
 zeroize = { version = "1.9.2", features = ["std"] }
 ssh-key = { version = "0.7.0", default-features = false, features = ["std", "ecdsa", "ed25519", "p256", "p384", "rsa"] }
 
+md-5 = "0.11.0"
+sha3 = "0.11.0"
+
+# Text and data tools (step 5).
+rune-url = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode"] }
+regex-syntax = { version = "0.8.12", default-features = false, features = ["std", "unicode"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+yaml-rust2 = { version = "0.13.2", default-features = false }
+htmlize = { version = "1.1.0", features = ["unescape"] }
+
 # Certificates and QR codes.
 x509-parser = "0.18.1"
 p12-keystore = "0.4.3"
@@ -67,4 +78,16 @@ opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
 [profile.dev.package.rqrr]
+opt-level = 3
+[profile.dev.package.jiff]
+opt-level = 3
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.sha3]
+opt-level = 3
+[profile.dev.package.keccak]
+opt-level = 3
+[profile.dev.package.md-5]
+opt-level = 3
+[profile.dev.package.sha1]
 opt-level = 3

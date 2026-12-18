@@ -327,6 +327,21 @@ impl Base64 {
         self.recompute();
     }
 
+    /// Takes text handed over by smart paste: Decode with Text input, in the alphabet the text is
+    /// valid in.
+    pub fn receive(&mut self, handoff: crate::handoff::Handoff) {
+        let crate::handoff::Handoff::Text { text, .. } = handoff else {
+            return;
+        };
+        self.mode = InputMode::Text;
+        self.direction = Direction::Decode;
+        self.alphabet = match b64::decode(&text, Alphabet::Standard) {
+            Err(DecodeError::WrongAlphabet { suggested }) => suggested,
+            _ => Alphabet::Standard,
+        };
+        self.set_text(&text);
+    }
+
     /// Starts reading `path` as the input file, unless it is too large. The previous input stays
     /// until the read succeeds.
     pub fn load_path(&mut self, path: &Path) {

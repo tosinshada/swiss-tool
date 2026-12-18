@@ -2,11 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clock;
+mod handoff;
 mod pages;
 mod prefs;
 mod scenes;
 mod secrets;
 mod shell;
+mod smart_paste;
 mod state;
 mod theme;
 mod tools;
@@ -30,15 +32,32 @@ pub fn spec() -> AppSpec<State> {
             s.base64.setup(waker.clone());
             s.certificate.setup(waker.clone());
             s.keys.setup(waker.clone());
-            s.qr.setup(waker);
+            s.qr.setup(waker.clone());
+            s.hash.setup(waker.clone());
+            s.json.setup(waker.clone());
+            s.json_yaml.setup(waker.clone());
+            s.regex.setup(waker.clone());
+            s.compare.setup(waker);
         }),
         poll: Some(|s, clock, tx| {
             let showing_jwt = matches!(s.page, state::Page::Tool(t) if t.id == "jwt");
+            let showing_timestamp = matches!(s.page, state::Page::Tool(t) if t.id == "timestamp");
             let base64 = s.base64.poll(clock);
             let certificate = s.certificate.poll(clock, tx);
             let keys = s.keys.poll(s.clock.now(), clock, tx);
             let qr = s.qr.poll(clock, tx);
-            s.jwt.poll(showing_jwt, clock, tx) || base64 || certificate || keys || qr
+            let simple = s.url.poll(clock)
+                | s.html.poll(clock)
+                | s.hash.poll(clock, tx)
+                | s.password.poll(clock)
+                | s.json.poll(clock)
+                | s.json_yaml.poll(clock)
+                | s.number_base.poll(clock)
+                | s.uuid.poll(clock, s.clock.now_ms())
+                | s.regex.poll()
+                | s.compare.poll()
+                | s.timestamp.poll(showing_timestamp, clock, tx);
+            s.jwt.poll(showing_jwt, clock, tx) || base64 || certificate || keys || qr || simple
         }),
         ..AppSpec::new("Swiss Tool", WINDOW, State::default, view::view)
     }

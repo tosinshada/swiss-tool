@@ -1,7 +1,6 @@
 //! The Base64 page: choices, the input card and the output card.
 
 use rune::{El, LiveRegion, SurfaceFit, Tx, col, el, icon, row, text};
-use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{CodeEditor, CodeView};
 use swiss_core::base64::{Alphabet, Content, DecodeError};
 use swiss_core::catalog::Tool;
@@ -13,9 +12,7 @@ use crate::theme::{Theme, icons, ty};
 use crate::ui;
 
 /// Below this content width the input and output cards stack.
-pub const STACK_BELOW: f32 = 720.0;
-/// Each card's height when stacked.
-const STACKED_CARD_HEIGHT: f32 = 300.0;
+pub use crate::ui::STACK_BELOW;
 
 /// The page, and whether it scrolls as a whole (only when the cards are stacked).
 pub fn page(s: &State, tool: &'static Tool, t: &Theme, main_width: f32) -> (El, bool) {
@@ -86,23 +83,7 @@ pub fn page(s: &State, tool: &'static Tool, t: &Theme, main_width: f32) -> (El, 
 
     let input = input_card(b, t);
     let output = output_card(b, t);
-    let cards = if stacked {
-        col()
-            .key("base64-cards")
-            .w_full()
-            .gap(14.0)
-            .child(input.h(STACKED_CARD_HEIGHT))
-            .child(output.h(STACKED_CARD_HEIGHT))
-    } else {
-        row()
-            .key("base64-cards")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .gap(14.0)
-            .child(input.grow(1.0).w(0.0).h_full())
-            .child(output.grow(1.0).w(0.0).h_full())
-    };
+    let cards = ui::code_pair("base64-cards", input, output, stacked);
 
     let mut page = col()
         .key("base64")
@@ -119,49 +100,6 @@ pub fn page(s: &State, tool: &'static Tool, t: &Theme, main_width: f32) -> (El, 
         page = page.h_full();
     }
     (page, stacked)
-}
-
-/// A card for one side: a heading row with actions, a body that fills, then notes.
-fn card(key: &str, label: &str, t: &Theme) -> El {
-    ui::card(t)
-        .key(key.to_owned())
-        .role("region")
-        .label(label.to_owned())
-        .min_w(0.0)
-        .gap(10.0)
-        .px(16.0)
-        .py(14.0)
-}
-
-fn card_header(heading: &str, actions: Vec<El>, t: &Theme) -> El {
-    row()
-        .w_full()
-        .h(28.0)
-        .items_center()
-        .gap(8.0)
-        .child(ui::heading(heading, t).grow(1.0).min_w(0.0))
-        .children(actions)
-}
-
-/// The sunken box that holds text, a file or a preview.
-fn field(t: &Theme) -> El {
-    col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .fill(t.w.field)
-        .border(1.0, t.w.field_border)
-        .radius(4.0)
-        .clip_rounded(4.0)
-}
-
-fn status(key: &str, line: String, t: &Theme) -> El {
-    text(line)
-        .key(key.to_owned())
-        .font(ty::CAPTION)
-        .color(t.w.faint)
-        .wrap()
-        .live_region(LiveRegion::Polite)
 }
 
 fn input_card(b: &Base64, t: &Theme) -> El {
@@ -217,7 +155,7 @@ fn input_card(b: &Base64, t: &Theme) -> El {
                 .build(&t.k)
                 .w_full()
                 .h_full();
-            let f = field(t).child(editor);
+            let f = ui::field(t).child(editor);
             if b.input.focused {
                 f.border_sides([1.0, 1.0, 2.0, 1.0], w.accent)
             } else {
@@ -232,8 +170,8 @@ fn input_card(b: &Base64, t: &Theme) -> El {
         body
     };
 
-    let mut card = card("base64-input-card", "Input", t)
-        .child(card_header(heading, actions, t))
+    let mut card = ui::tool_card("base64-input-card", "Input", t)
+        .child(ui::card_header(heading, actions, t))
         .child(body);
     if let Output::Error(err) = &b.output {
         card = card.child(error_box(err, t));
@@ -248,7 +186,7 @@ fn input_card(b: &Base64, t: &Theme) -> El {
                 .live_region(LiveRegion::Polite),
         );
     }
-    card.child(status("base64-input-status", input_status(b), t))
+    card.child(ui::status("base64-input-status", input_status(b), t))
 }
 
 fn file_box(b: &Base64, t: &Theme) -> El {
@@ -285,7 +223,7 @@ fn file_box(b: &Base64, t: &Theme) -> El {
             )
             .child(text("Files up to 50 MB").font(ty::CAPTION).color(w.faint)),
     };
-    field(t)
+    ui::field(t)
         .key("base64-file")
         .center()
         .padding(16.0)
@@ -293,37 +231,17 @@ fn file_box(b: &Base64, t: &Theme) -> El {
 }
 
 fn error_box(err: &DecodeError, t: &Theme) -> El {
-    let w = &t.w;
-    let mut r = row()
-        .key("base64-error")
-        .role("alert")
-        .w_full()
-        .items_center()
-        .gap(8.0)
-        .px(12.0)
-        .py(8.0)
-        .radius(4.0)
-        .fill(w.bad_bg)
-        .live_region(LiveRegion::Assertive)
-        .child(icon(&icons::ERROR, 16.0).color(w.bad))
-        .child(
-            text(err.to_string())
-                .font(ty::BODY)
-                .color(w.text)
-                .wrap()
-                .grow(1.0)
-                .min_w(0.0),
-        );
-    if let DecodeError::WrongAlphabet { suggested } = *err {
-        r = r.child(ui::button(
+    let action = match *err {
+        DecodeError::WrongAlphabet { suggested } => Some(ui::button(
             "base64-switch-alphabet",
             &format!("Switch to {}", alphabet_title(suggested)),
             true,
             move |s: &mut State| s.base64.set_alphabet(suggested),
             t,
-        ));
-    }
-    r
+        )),
+        _ => None,
+    };
+    ui::error_line("base64-error", &err.to_string(), action, t)
 }
 
 fn output_card(b: &Base64, t: &Theme) -> El {
@@ -392,8 +310,8 @@ fn output_card(b: &Base64, t: &Theme) -> El {
         Output::Ready(done) => result_box(b, done, image_failed, t),
     };
 
-    let mut card = card("base64-output-card", "Output", t)
-        .child(card_header(heading, vec![copy, save], t))
+    let mut card = ui::tool_card("base64-output-card", "Output", t)
+        .child(ui::card_header(heading, vec![copy, save], t))
         .child(body.key("base64-output"));
     if let Some(done) = ready
         && done.truncated
@@ -414,7 +332,7 @@ fn output_card(b: &Base64, t: &Theme) -> El {
                 .wrap(),
         );
     }
-    card.child(status(
+    card.child(ui::status(
         "base64-output-status",
         output_status(b, image_failed),
         t,
@@ -422,12 +340,7 @@ fn output_card(b: &Base64, t: &Theme) -> El {
 }
 
 fn hint_box(hint: &str, t: &Theme) -> El {
-    field(t).center().padding(16.0).child(
-        text(hint.to_owned())
-            .key("base64-hint")
-            .font(ty::BODY)
-            .color(t.w.muted),
-    )
+    ui::hint_box("base64-hint", hint, t)
 }
 
 fn result_box(b: &Base64, done: &Done, image_failed: bool, t: &Theme) -> El {
@@ -435,11 +348,7 @@ fn result_box(b: &Base64, done: &Done, image_failed: bool, t: &Theme) -> El {
     match (&done.kind, &done.display) {
         (_, Some(display)) => {
             let json = matches!(done.kind, Kind::Decoded(Content::Text { json: true }));
-            let theme = SyntaxTheme::from_kit(&t.k)
-                .with(Syntax::Property, w.json_key)
-                .with(Syntax::String, w.json_string)
-                .with(Syntax::Number, w.json_number)
-                .with(Syntax::Punctuation, w.json_punct);
+            let theme = ui::syntax_theme(t);
             let mut view = CodeView::new(display)
                 .key("base64-output-text")
                 .label("Output")
@@ -452,10 +361,10 @@ fn result_box(b: &Base64, done: &Done, image_failed: bool, t: &Theme) -> El {
             if json {
                 view = view.language("json");
             }
-            field(t).child(view.build(&t.k).w_full().h_full())
+            ui::field(t).child(view.build(&t.k).w_full().h_full())
         }
         (Kind::Decoded(Content::Image(_)), None) if !image_failed => match &b.image {
-            Some(image) => field(t).padding(8.0).child(
+            Some(image) => ui::field(t).padding(8.0).child(
                 el().key("base64-image")
                     .role("img")
                     .label("Decoded image")
@@ -484,7 +393,7 @@ fn result_box(b: &Base64, done: &Done, image_failed: bool, t: &Theme) -> El {
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0);
-            field(t)
+            ui::field(t)
                 .child(
                     text(caption)
                         .font(ty::BODY)

@@ -18,6 +18,17 @@ pub const SCENES: &[Scene] = &[
         filled(s);
         s.page = Page::Home;
     }),
+    ("home-paste-token", |s| {
+        filled(s);
+        s.page = Page::Home;
+        s.smart_paste.show_for_scene(fixtures::CANVAS_TOKEN.trim());
+    }),
+    ("home-paste-none", |s| {
+        filled(s);
+        s.page = Page::Home;
+        s.smart_paste
+            .show_for_scene("Remember to water the plants on Friday.");
+    }),
     ("favourites", |s| {
         filled(s);
         s.page = Page::Favourites;
@@ -175,6 +186,148 @@ pub const SCENES: &[Scene] = &[
             fixtures::qr_png("https://example.com/menu", 480),
         );
     }),
+    ("url-encode", |s| {
+        open(s, "url");
+        s.url.set_text("name=Zoë Ahmed & co/2026?draft");
+    }),
+    ("url-parts", |s| {
+        open(s, "url");
+        s.url.set_mode(crate::tools::url::Mode::Parts);
+        s.url
+            .set_text("https://ana@api.example.com:8443/v1/items?id=42&tag=a%20b&tag=c#top");
+    }),
+    ("url-error", |s| {
+        open(s, "url");
+        s.url.set_mode(crate::tools::url::Mode::Decode);
+        s.url.set_text("100%");
+    }),
+    ("html-encode", |s| {
+        open(s, "html");
+        s.html
+            .set_text("<p class=\"note\">Fish & chips for 2 — café prices</p>");
+    }),
+    ("html-decode", |s| {
+        open(s, "html");
+        s.html.set_direction(crate::tools::html::Direction::Decode);
+        s.html
+            .set_text("Tom &amp; Jerry&#39;s &lt;b&gt;show&lt;/b&gt; &hellip; &copy; 2026 &nope;");
+    }),
+    ("hash-text", |s| {
+        open(s, "hash");
+        s.hash
+            .set_text("The quick brown fox jumps over the lazy dog");
+    }),
+    ("hash-file-working", |s| {
+        open(s, "hash");
+        s.hash
+            .show_working_for_scene("ubuntu-26.04-desktop-amd64.iso", 6_234_456_064, 0.42);
+    }),
+    ("hash-hmac-match", |s| {
+        open(s, "hash");
+        s.hash.set_text("what do ya want for nothing?");
+        s.hash.key.replace_text("Jefe");
+        s.hash.key_changed();
+        s.hash
+            .expected
+            .replace_text("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    }),
+    ("password-default", |s| {
+        open(s, "password");
+        s.password.show_for_scene(&[
+            "q7#Vt2m!Rk9@xB4n&Lw8",
+            "Zp3$hN6r^Ty1(Fc8]Gs5",
+            "b9!Wd4X&mQ2_vK7#nR6p",
+            "J5r@C8x+Lt3{Hn9=Py2s",
+            "f6;Mg1#Ub8$Rz4?Ek7*w",
+        ]);
+    }),
+    ("password-none-chosen", |s| {
+        open(s, "password");
+        let o = &mut s.password.options;
+        (o.upper, o.lower, o.digits, o.symbols) = (false, false, false, false);
+        s.password.generate();
+    }),
+    ("json-format", |s| {
+        open(s, "json");
+        s.json.set_text(
+            r#"{"service":"billing","region":"eu-west-2","retries":3,"timeout":2.50,"limits":{"rps":1e3,"burst":null},"owners":["ana@example.com","raj@example.com"],"enabled":true}"#,
+        );
+    }),
+    ("json-error", |s| {
+        open(s, "json");
+        s.json
+            .set_text("{\n  \"service\": \"billing\",\n  \"retries\": 3,\n  \"owners\": [\"ana\", \"raj\",]\n}");
+    }),
+    ("yaml-to-json", |s| {
+        open(s, "json-yaml");
+        s.json_yaml
+            .set_direction(crate::tools::json_yaml::Direction::YamlToJson);
+        s.json_yaml.set_text(
+            "service: billing\nregion: eu-west-2\nreplicas: 3\nlimits:\n  rps: 1e3\n  burst: ~\nowners:\n  - ana@example.com\n  - raj@example.com\nmotd: |\n  Maintenance on Sunday.\n  Expect short outages.\n",
+        );
+    }),
+    ("json-yaml-note", |s| {
+        open(s, "json-yaml");
+        s.json_yaml
+            .set_direction(crate::tools::json_yaml::Direction::YamlToJson);
+        s.json_yaml.set_text(
+            "# Settings for prod\ndefaults: &defaults\n  timeout: 30\n  retries: 3\napi:\n  limits: *defaults\n  enabled: yes\n  debug: off\n",
+        );
+    }),
+    ("timestamp-seconds", |s| {
+        open(s, "timestamp");
+        s.timestamp.set_zone("America/New_York");
+        s.timestamp.set_text("1797496200");
+    }),
+    ("timestamp-dst-note", |s| {
+        open(s, "timestamp");
+        s.timestamp.set_zone("America/New_York");
+        s.timestamp.set_text("2026-03-08T02:30:00");
+    }),
+    ("number-base", |s| {
+        open(s, "number-base");
+        s.number_base
+            .set_text(swiss_core::number_base::Base::Decimal, "3735928559");
+        s.number_base.toggle_group();
+    }),
+    ("number-base-error", |s| {
+        open(s, "number-base");
+        s.number_base
+            .set_text(swiss_core::number_base::Base::Binary, "1012");
+    }),
+    ("uuid-generate", |s| {
+        open(s, "uuid");
+        s.uuid.kind = swiss_core::id::Kind::V7;
+        s.uuid.count = 8;
+        s.uuid.count_field.replace_text("8");
+        s.uuid.show_for_scene(s.clock.now_ms());
+    }),
+    ("uuid-inspect", |s| {
+        open(s, "uuid");
+        s.uuid.mode = crate::tools::uuid::Mode::Inspect;
+        s.uuid.set_input("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");
+    }),
+    ("regex-groups", |s| {
+        open(s, "regex");
+        s.regex.set_pattern(r"(?P<key>\w+)=(?P<value>[^&\s]*)");
+        s.regex.set_text(
+            "GET /search?q=rust&page=2&sort= HTTP/1.1\nHost: example.com\nreferer: /home?tab=tools",
+        );
+    }),
+    ("compare-side-by-side", |s| {
+        open(s, "compare");
+        compare_sample(s);
+    }),
+    ("compare-inline", |s| {
+        open(s, "compare");
+        compare_sample(s);
+        s.compare.set_layout(crate::tools::compare::Layout::Inline);
+    }),
+    ("regex-lookaround-error", |s| {
+        open(s, "regex");
+        s.regex.set_pattern(r"price(?=\s*USD)");
+        s.regex.set_text("price USD 40\nprice EUR 35");
+    }),
 ];
 
 /// Test-only tokens and public keys from `swiss-core/tests/fixtures`, for the scenes. None of them
@@ -267,4 +420,15 @@ fn filled(s: &mut State) {
         }
     }
     s.page = Page::Home;
+}
+
+/// The canvas's example: an appsettings.json before and after.
+fn compare_sample(s: &mut State) {
+    use crate::tools::compare::Which;
+    let original = "{\n  \"Logging\": {\n    \"LogLevel\": {\n      \"Default\": \"Information\",\n      \"Microsoft\": \"Warning\"\n    }\n  },\n  \"ConnectionStrings\": {\n    \"Orders\": \"Server=sql01;Db=orders\"\n  },\n  \"Retries\": 3,\n  \"Region\": \"eu-west-1\"\n}\n";
+    let changed = "{\n  \"Logging\": {\n    \"LogLevel\": {\n      \"Default\": \"Debug\",\n      \"Microsoft\": \"Warning\"\n    }\n  },\n  \"ConnectionStrings\": {\n    \"Orders\": \"Server=sql02;Db=orders\"\n  },\n  \"Retries\": 5,\n  \"Region\": \"eu-west-2\",\n  \"FeatureFlags\": { \"NewCheckout\": true }\n}\n";
+    s.compare.set_text(Which::Original, original);
+    s.compare.original.file = Some("appsettings.json".into());
+    s.compare.set_text(Which::Changed, changed);
+    s.compare.toggle_whitespace();
 }

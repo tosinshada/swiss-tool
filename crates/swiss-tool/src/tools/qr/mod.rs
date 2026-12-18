@@ -327,6 +327,17 @@ impl Qr {
         }
     }
 
+    /// Takes an image handed over by smart paste: Read, with the image opened.
+    pub fn receive(&mut self, handoff: crate::handoff::Handoff) {
+        if let crate::handoff::Handoff::Image(png) = handoff {
+            self.mode = Mode::Read;
+            self.start_read(ReadJob::Bytes {
+                name: "Pasted image".into(),
+                bytes: png.to_vec(),
+            });
+        }
+    }
+
     /// Takes what was pasted: an image is read; without one, Read says so.
     pub fn paste(&mut self, content: &ClipboardContent) {
         match content.image() {

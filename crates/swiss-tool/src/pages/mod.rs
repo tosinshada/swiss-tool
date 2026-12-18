@@ -2,7 +2,6 @@
 
 pub mod favourites;
 pub mod home;
-pub mod placeholder;
 pub mod recent;
 pub mod settings;
 

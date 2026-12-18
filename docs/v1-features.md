@@ -67,20 +67,20 @@ The tools marked ★ are the ones you named. They get built first.
 
 - **Favourites:** every tool page has a star beside its title that adds it to Favourites. The star is an addition to the approved design, made in step 3.
 - **Finding a tool:** the sidebar has links to Home, Favourites, Recent and Settings, then the tools in folders grouped as above. The search button or `Ctrl+K` opens a search box over the app, with quick actions, recent tools, and tabs to narrow the results.
-- **Smart paste:** paste anything on the home screen and the app suggests matching tools, such as JWT for a token. It reads the clipboard only when you paste.
+- **Smart paste:** paste anything on the home screen (`Ctrl+V` or the Paste button) and the app suggests up to three tools, best match first, each with a one-line reason, such as JWT for a token, then Base64 to decode each part, then Hash. Open takes you to the tool with the pasted text already in its input, replacing what was there; an image opens in QR code's Read mode. Text no tool recognises is offered to Hash. A private key gets no suggestion, since no tool needs one. Home shows only a summary of what you pasted ("723 characters from the clipboard"), never the content, and drops it when you leave Home. It reads the clipboard only when you paste: never when Home opens or the window regains focus.
 - **Live results:** output updates as you type. Slow work, such as RSA keys and large files, runs in the background.
 - **Input and output:** every tool supports paste and copy. Tools that take files also accept drag and drop.
 - **Errors:** invalid input gets a short explanation beside the field, and your input stays in place.
-- **Dates:** shown in UTC, with a relative time such as "2 hours ago" where it helps.
+- **Dates:** shown in UTC, with a relative time such as "2 hours ago" where it helps. The Date and timestamp tool starts in this PC's time zone. The time zone database is bundled into the app, so conversions work the same on every PC and need no download.
 - **Appearance:** light and dark themes that follow Windows, with a manual override.
 - **Keyboard and screen readers:** every tool works without a mouse, and controls are labelled.
 
 ## Privacy rules
 
 - The app makes no network requests.
-- It saves only settings (theme, open sidebar groups, sidebar width, and when to clear copied secrets), favourites, recent tools (the tool's ID and when you opened it) and window position. Tool inputs and outputs are never saved unless you export them. A test checks that text typed into Base64 never reaches the settings file.
+- It saves only settings (theme, open sidebar groups, sidebar width, and when to clear copied secrets), favourites, recent tools (the tool's ID and when you opened it) and window position. Tool inputs and outputs are never saved unless you export them. Tests check that text typed into Base64, text pasted on Home and generated passwords never reach the settings file.
 - Passwords for `.pfx` files are used once to open the file and never saved.
-- Private keys and secrets are hidden until you reveal them, and are copied using Rune's expiring clipboard option.
+- Private keys and secrets are hidden until you reveal them, and are copied using Rune's expiring clipboard option. Generated passwords are shown, as you chose, but are copied the same expiring way and dropped when you leave the page.
 
 ## Not in version 1
 
@@ -145,7 +145,7 @@ This phase settles how the app looks and works before any tool is built. The scr
 2. **UI design (done):** the phase above, ending with your approval.
 3. **First complete tool (done, 18 December 2026):** app shell, navigation and theme, with Base64 working end to end. This sets the pattern for the rest. The rules it settled are in [UI rules](ui-rules.md), and you approved the rendered screens against the canvas.
 4. **Your named tools (done, 18 December 2026):** JWT, certificate viewer, key generator and QR code. You approved the rendered screens against the canvas, with the gaps listed in [UI rules](ui-rules.md), and checked them by hand in the real app.
-5. **Remaining tools:** the other 11, then smart paste.
+5. **Remaining tools (done, 18 December 2026):** the other 11, then smart paste. All 16 tools now open their own working page. You approved the rendered screens against the canvas, with the gaps listed in [UI rules](ui-rules.md), and checked them by hand in the real app: smart paste with a token, a certificate and a screenshot, opening each suggestion; hashing and cancelling a file over 1 GB; a copied password left out of Windows clipboard history (`Win+V`) and cleared after the chosen time; Date and timestamp starting in this PC's time zone; and two files dropped into Text compare. All passed.
 6. **Release:** accessibility pass, icon, and a portable Windows build.
 
 ## Risks and prerequisites

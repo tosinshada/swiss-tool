@@ -7,7 +7,7 @@ use super::*;
 use crate::state::Page;
 use crate::theme::ThemeSetting;
 
-fn tool(id: &str) -> &'static Tool {
+pub(crate) fn tool(id: &str) -> &'static Tool {
     catalog::find(id).unwrap()
 }
 
@@ -20,6 +20,63 @@ pub(crate) fn runtime_with(state: State, size: (f32, f32), dark: bool) -> Runtim
     let mut rt = app().with_state(state).headless_runtime(size, env);
     rt.frame(0.0);
     rt
+}
+
+/// A folder under the system temp folder, removed when dropped.
+pub(crate) struct TempDir(pub std::path::PathBuf);
+
+impl TempDir {
+    pub fn new(name: &str) -> TempDir {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("swiss-tool-{name}-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TempDir(dir)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Runs frames until `done` holds, failing after ten seconds.
+pub(crate) fn wait_for(rt: &mut Runtime<State>, done: impl Fn(&State) -> bool) {
+    let start = std::time::Instant::now();
+    while !done(&rt.state) {
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(10),
+            "timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        rt.frame(0.016);
+    }
+}
+
+/// Opens the tool with this ID in a runtime, after `prepare`.
+pub(crate) fn tool_page(id: &str, prepare: impl FnOnce(&mut State)) -> Runtime<State> {
+    let mut state = State::default();
+    state.go_at(Page::Tool(tool(id)), 0);
+    prepare(&mut state);
+    runtime_with(state, WINDOW, false)
+}
+
+/// The text shown in the element with this key.
+pub(crate) fn shown(rt: &Runtime<State>, key: &str) -> String {
+    rt.elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .and_then(|e| e.accessible_name)
+        .unwrap_or_else(|| panic!("{key} is on screen"))
+}
+
+/// The accessibility tree as one string, for "is this said anywhere" checks.
+pub(crate) fn tree(rt: &Runtime<State>) -> String {
+    rt.accessibility_json().to_string()
 }
 
 pub(crate) fn runtime(dark: bool) -> Runtime<State> {
@@ -175,7 +232,7 @@ fn the_star_toggles_the_favourite_and_its_label() {
     let mut rt = runtime(false);
     rt.update(|s, tx| s.open_tool("hash", tx));
     rt.frame(0.016);
-    assert!(rt.find("not-built").is_some(), "Hash shows the placeholder");
+    assert!(rt.find("hash").is_some(), "Hash shows its page");
     assert_eq!(
         label_of(&rt, "favourite").as_deref(),
         Some("Add to favourites")
@@ -430,4 +487,41 @@ fn clear_history_keeps_favourites() {
         .find(|e| e.key.as_deref() == Some("clear-history"))
         .unwrap();
     assert!(clear.disabled, "nothing left to clear");
+}
+
+// Opening a tool with content (smart paste's hand-over).
+
+#[test]
+fn opening_a_tool_with_content_records_it_and_shows_its_page() {
+    use crate::handoff::Handoff;
+    use crate::tools::base64::{Direction, Output};
+
+    let mut state = State::default();
+    state.base64.set_text("hello");
+    state.open_with_at(tool("base64"), Handoff::text("Zm9vYmFy"), 100);
+    assert_eq!(state.page, Page::Tool(tool("base64")));
+    assert_eq!(state.history.recent()[0].tool.id, "base64");
+    assert_eq!(state.base64.direction, Direction::Decode);
+    assert_eq!(
+        state.base64.input.text, "Zm9vYmFy",
+        "replaces the earlier input"
+    );
+    assert!(matches!(&state.base64.output, Output::Ready(done) if done.text() == Some("foobar")));
+
+    let rt = runtime_with(state, WINDOW, false);
+    assert!(
+        rt.find("base64-input").is_some(),
+        "the Base64 page is shown"
+    );
+    assert!(rt.find("nav-home").is_some());
+}
+
+#[test]
+fn base64_takes_url_safe_text_in_the_url_safe_alphabet() {
+    use crate::handoff::Handoff;
+    use swiss_core::base64::Alphabet;
+
+    let mut state = State::default();
+    state.open_with_at(tool("base64"), Handoff::text("-_8"), 100);
+    assert_eq!(state.base64.alphabet, Alphabet::UrlSafe);
 }

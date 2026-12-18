@@ -48,7 +48,7 @@ impl Group {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Tool {
     /// Stable identifier, also used as the headless scene and element name.
     pub id: &'static str,
@@ -57,6 +57,24 @@ pub struct Tool {
     pub summary: &'static str,
     /// Other words people search with, in lower case.
     pub search_terms: &'static [&'static str],
+    /// Recognises pasted content this tool can use, for smart paste.
+    pub detect: Option<crate::paste::Detect>,
+}
+
+/// Tools are the same when their IDs are.
+impl PartialEq for Tool {
+    fn eq(&self, other: &Tool) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Tool {}
+
+impl Tool {
+    const fn detect(mut self, detect: crate::paste::Detect) -> Tool {
+        self.detect = Some(detect);
+        self
+    }
 }
 
 const fn tool(
@@ -72,6 +90,7 @@ const fn tool(
         group,
         summary,
         search_terms,
+        detect: None,
     }
 }
 
@@ -82,28 +101,32 @@ pub static TOOLS: [Tool; 16] = [
         Group::EncodeDecode,
         "Encode and decode text and files",
         &["b64", "base 64", "encode", "decode", "data uri"],
-    ),
+    )
+    .detect(crate::paste::detect_base64),
     tool(
         "url",
         "URL",
         Group::EncodeDecode,
         "Encode, decode and take apart URLs",
         &["percent", "encode", "decode", "query", "uri"],
-    ),
+    )
+    .detect(crate::paste::detect_url),
     tool(
         "html",
         "HTML entities",
         Group::EncodeDecode,
         "Encode and decode HTML entities",
         &["entities", "escape", "unescape", "amp"],
-    ),
+    )
+    .detect(crate::paste::detect_html),
     tool(
         "jwt",
         "JWT",
         Group::Security,
         "Decode tokens and verify signatures",
         &["token", "bearer", "jws", "claims", "signature"],
-    ),
+    )
+    .detect(crate::paste::detect_jwt),
     tool(
         "certificate",
         "Certificate viewer",
@@ -112,7 +135,8 @@ pub static TOOLS: [Tool; 16] = [
         &[
             "x509", "x.509", "pem", "der", "pfx", "p12", "ssl", "tls", "cert",
         ],
-    ),
+    )
+    .detect(crate::paste::detect_certificate),
     tool(
         "keys",
         "Key generator",
@@ -128,7 +152,8 @@ pub static TOOLS: [Tool; 16] = [
         &[
             "md5", "sha1", "sha256", "sha3", "hmac", "checksum", "digest",
         ],
-    ),
+    )
+    .detect(crate::paste::detect_hash),
     tool(
         "password",
         "Password generator",
@@ -142,42 +167,48 @@ pub static TOOLS: [Tool; 16] = [
         Group::QrCodes,
         "Generate and read QR codes",
         &["qr code", "barcode", "scan"],
-    ),
+    )
+    .detect(crate::paste::detect_qr),
     tool(
         "json",
         "JSON formatter",
         Group::DataConversion,
         "Format, minify and validate JSON",
         &["format", "pretty", "minify", "validate", "beautify"],
-    ),
+    )
+    .detect(crate::paste::detect_json),
     tool(
         "json-yaml",
         "JSON ↔ YAML",
         Group::DataConversion,
         "Convert between JSON and YAML",
         &["yaml", "yml", "convert"],
-    ),
+    )
+    .detect(crate::paste::detect_json_yaml),
     tool(
         "timestamp",
         "Date and timestamp",
         Group::DataConversion,
         "Convert between Unix time and dates",
         &["unix", "epoch", "time", "date", "iso 8601"],
-    ),
+    )
+    .detect(crate::paste::detect_timestamp),
     tool(
         "number-base",
         "Number base",
         Group::DataConversion,
         "Convert between number bases",
         &["binary", "hex", "hexadecimal", "octal", "decimal", "radix"],
-    ),
+    )
+    .detect(crate::paste::detect_number_base),
     tool(
         "uuid",
         "UUID",
         Group::DataConversion,
         "Create and inspect UUIDs and ULIDs",
         &["guid", "ulid", "id", "v4", "v7"],
-    ),
+    )
+    .detect(crate::paste::detect_uuid),
     tool(
         "regex",
         "Regex tester",

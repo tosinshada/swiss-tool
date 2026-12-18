@@ -4,7 +4,7 @@ use rune::{Cx, El, ScrollSpec, col, row};
 use rune_kit::shell::SplitView;
 
 use crate::State;
-use crate::pages::{favourites, home, placeholder, recent, settings};
+use crate::pages::{favourites, home, recent, settings};
 use crate::shell::{search, sidebar};
 use crate::state::Page;
 use crate::theme::{Theme, icons};
@@ -55,12 +55,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .color(t.w.text),
         overlays,
     )
-    // Paste outside a text field: the QR code page reads a pasted image.
+    // Paste outside a text field: Home suggests tools for it (smart paste), and the QR code
+    // page reads a pasted image. Rune delivers such pastes only here, at the root.
     .on_paste_content(
-        |s: &mut State, content: &rune::ClipboardContent, _tx: &mut rune::Tx| {
-            if matches!(s.page, Page::Tool(tool) if tool.id == "qr") {
-                s.qr.paste(content);
-            }
+        |s: &mut State, content: &rune::ClipboardContent, tx: &mut rune::Tx| match s.page {
+            Page::Home => s.smart_paste.take(content, tx),
+            Page::Tool(tool) if tool.id == "qr" => s.qr.paste(content),
+            _ => {}
         },
     )
 }
@@ -90,7 +91,19 @@ fn page(
             ),
             "keys" => (tools::keys::page(s, tool, t, main_width, overlays), true),
             "qr" => (tools::qr::page(s, tool, t, main_width, overlays), true),
-            _ => (placeholder::page(s, tool, t), true),
+            "url" => tools::url::page(s, tool, t, main_width),
+            "html" => tools::html::page(s, tool, t, main_width),
+            "hash" => (tools::hash::page(s, tool, t), true),
+            "password" => (tools::password::page(s, tool, t), true),
+            "json" => tools::json::page(s, tool, t, main_width),
+            "json-yaml" => tools::json_yaml::page(s, tool, t, main_width),
+            "timestamp" => (tools::timestamp::page(s, tool, t, overlays), true),
+            "number-base" => (tools::number_base::page(s, tool, t), true),
+            "uuid" => (tools::uuid::page(s, tool, t), true),
+            "regex" => tools::regex::page(s, tool, t, main_width),
+            "compare" => tools::compare::page(s, tool, t, main_width),
+            // Every tool in the catalog has a page; a headless test opens each one.
+            other => unreachable!("no page for the tool {other}"),
         },
     }
 }

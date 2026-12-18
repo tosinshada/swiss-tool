@@ -279,6 +279,13 @@ impl Certificate {
         }
     }
 
+    /// Takes a PEM certificate handed over by smart paste.
+    pub fn receive(&mut self, handoff: crate::handoff::Handoff) {
+        if let crate::handoff::Handoff::Text { text, .. } = handoff {
+            self.paste_text(&text);
+        }
+    }
+
     /// Opens pasted text, or says there is no PEM certificate in it.
     pub fn paste_text(&mut self, text: &str) {
         self.error = None;

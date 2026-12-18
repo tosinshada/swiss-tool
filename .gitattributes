@@ -1,0 +1,2 @@
+# Test data whose exact bytes matter.
+crates/swiss-core/tests/fixtures/json/** -text

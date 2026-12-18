@@ -31,16 +31,16 @@ The app SHALL open on the Home page.
 - **WHEN** the app starts
 - **THEN** the Home page is shown and Home is marked as current
 
-### Requirement: Opening tools
-Choosing a tool in the sidebar, on Home, on the Favourites or Recent page, or in search SHALL show that tool's page. A tool's input and choices SHALL stay in place when the user opens another page and comes back, for as long as the app is open. A tool not yet built SHALL show its name, its summary and a note that it arrives in a later build.
+### Requirement: Opening a tool
+Choosing a tool in the sidebar, on Home, on the Favourites or Recent page, in search, or among Home's smart paste suggestions SHALL show that tool's page. A tool's input and choices SHALL stay in place when the user opens another page and comes back, for as long as the app is open. Every tool in the catalog SHALL open its working page; no tool SHALL show a page saying it arrives in a later build.
 
 #### Scenario: Return to a tool
 - **WHEN** the user types into Base64, opens Settings, and returns to Base64
 - **THEN** the typed input and its output are still shown
 
-#### Scenario: Tool not yet built
-- **WHEN** the user opens Hash
-- **THEN** the page shows "Hash", its summary, and a note that the tool arrives in a later build
+#### Scenario: Every tool is built
+- **WHEN** the user opens each of the 16 tools in the sidebar in turn
+- **THEN** each one shows its own working page, and none shows a note that the tool arrives in a later build
 
 ### Requirement: Tool page header
 Each tool page SHALL start with the tool's name as a heading, a one-line description, and a star button that adds the tool to favourites or removes it, labelled "Add to favourites" or "Remove from favourites" to match its state.
@@ -72,7 +72,7 @@ Opening a tool page SHALL record it as the most recent tool, moving it to the to
 - **THEN** the Recent page lists the 10 most recent
 
 ### Requirement: Home page
-The Home page SHALL show a heading "Home", a one-line description saying nothing leaves this PC, the favourites as cards with name and summary, and up to five recent tools with group and relative time. Each card and row SHALL open its tool. Each section SHALL show a short empty message when it has nothing to list. Home SHALL NOT read the clipboard.
+The Home page SHALL show a heading "Home", a one-line description saying that pasting suggests a tool and that nothing leaves this PC, the smart paste area, the favourites as cards with name and summary, and up to five recent tools with group and relative time. Each card and row SHALL open its tool. Each section SHALL show a short empty message when it has nothing to list. Home SHALL read the clipboard only when the user pastes, and SHALL NOT read it when it opens, when the window gains focus, or at any other time.
 
 #### Scenario: Home with favourites and history
 - **WHEN** Base64 and JWT are favourites and Certificate viewer was opened yesterday
@@ -80,7 +80,11 @@ The Home page SHALL show a heading "Home", a one-line description saying nothing
 
 #### Scenario: First run
 - **WHEN** the app starts for the first time
-- **THEN** Home shows its heading and description and an empty message in both sections
+- **THEN** Home shows its heading and description, the empty smart paste area, and an empty message in both the Favourites and Recent sections
+
+#### Scenario: Opening Home does not read the clipboard
+- **WHEN** the clipboard holds a token and the user opens Home, or switches back to the app while Home is shown
+- **THEN** the clipboard is not read and the smart paste area stays empty
 
 ### Requirement: Keyboard navigation
 Every sidebar item SHALL be reachable with `Tab` and activated with `Enter` or `Space`, with a visible focus indicator. `Ctrl+K` SHALL open search and `Ctrl+,` SHALL open Settings from any page.

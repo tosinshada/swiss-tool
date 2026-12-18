@@ -32,3 +32,17 @@ Checked on 18 December 2026 (advisory database of that day, 1,662 advisories, 20
 | `p12-keystore` | 0.4.3 | Opening `.pfx` / `.p12` files, including the older RC2 and 3DES encryption | Keeps decrypted private keys in a plain `Vec` that is not wiped on drop. The viewer never uses them: `certificate::open` only notes that a key was there and drops it at once. |
 | `qrcode` | 0.15.0 | Making QR codes | Default features off: no `image` crate. |
 | `rqrr` | 0.11.0 | Reading QR codes | Default features off: no `image` crate. |
+
+### Added in step 5 (the remaining tools)
+
+Checked on 18 December 2026 (advisory database of that day, 1,662 advisories, 226 crates in
+`Cargo.lock`): no vulnerabilities.
+
+| Crate | Version | Used for | Notes |
+|---|---|---|---|
+| `md-5`, `sha3` | 0.11, 0.11 | The Hash tool | Same RustCrypto line as `sha1` and `sha2` (`digest` 0.11). MD5 and SHA-1 are shown as checksums only, and the page says they are not safe for security use. |
+| `regex`, `regex-syntax` | 1.13.2, 0.8.12 | The Regex tester | Matching runs in linear time, so a pattern cannot hang the app. Patterns are compiled with a 10 MB size limit. |
+| `jiff` | 1.1.1 | Time zones in Date and timestamp | Built with its own copy of the time zone database (`tzdb-bundle-always`), so every PC sees the same zones offline. The database is as new as the `jiff` release; upgrading `jiff` updates it. |
+| `yaml-rust2` | 0.13.2 | Reading YAML in JSON ↔ YAML | Only the event parser is used. Alias expansion is done by Swiss Tool with a 10 MB limit, so a YAML "alias bomb" cannot exhaust memory. |
+| `htmlize` | 1.1.0 | The HTML named character reference table | `unescape` feature. Brings in `phf` and `memchr`. Swiss Tool reads the table and does its own decoding, to count references. |
+| `rune-url` | pinned Rune | URL parsing and percent-encoding | Part of the pinned Rune revision, with no dependencies. |

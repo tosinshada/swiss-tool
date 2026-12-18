@@ -29,6 +29,16 @@ impl Clock {
             Clock::Fixed(at) => at,
         }
     }
+
+    /// Unix milliseconds.
+    pub fn now_ms(self) -> u64 {
+        match self {
+            Clock::System => SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64),
+            Clock::Fixed(at) => at.max(0) as u64 * 1000,
+        }
+    }
 }
 
 #[cfg(test)]

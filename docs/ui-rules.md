@@ -113,6 +113,25 @@ whose choice the hidden-secret note below follows. These states are new.
 | QR results | The opened image beside a Results card listing each decoded text with its own Copy. With no code found, the image stays and a status suggests cropping closer or a sharper image. An unsupported or damaged file is an alert, and the image that was open stays. | `qr-read-result` |
 | Extensions | Certificate extensions show the first few with "Show all N" to expand. | `cert-extensions` |
 
+## States, as built for the remaining tools and smart paste
+
+The eleven pages added in step 5 reuse the states above: text-in, text-out pages (URL, HTML
+entities, JSON formatter, JSON ↔ YAML) follow Base64, and one-input pages with structured results
+(Date and timestamp, Number base, Regex tester) follow JWT. Errors are the `bad_bg` box under the
+input, with the output saying "Fix the input to see the result". These states are new.
+
+| State | What shows | Scene |
+|---|---|---|
+| Smart paste | Home's first card. Before a paste: "Paste anything (Ctrl+V) to see which tools can use it" and a Paste button. After a paste: "You pasted" with a summary such as "723 characters from the clipboard" or "an image, 300 × 300 pixels", never the content, and Clear. "Suggested tools" lists up to three rows, each with the tool's name, a one-line reason and Open. The best match is tinted `accent_soft`, says "Best match" in the accent and has the primary Open. Unrecognised text says "No tool recognises this text." above Hash; a private key says private keys are not needed by any tool and lists nothing; an empty clipboard says "The clipboard is empty" and keeps any earlier paste. The suggestion count and best match are announced politely. | `home-paste-token`, `home-paste-none` |
+| Regex highlights | Matches in the test text are tinted in two alternating accent shades so neighbours stay apart; an empty match is a 2-point accent caret. The Matches card lists each match with its line and column and its groups ("(empty)" for an empty group, "did not take part" for one that took no part). Past 1,000 matches the list stops with the note "The first 1,000 matches are listed. The rest are highlighted but not listed."; past 100,000 the highlights stop, with a second note. A pattern error shows the pattern again with a `^` under the character at fault. | `regex-groups`, `regex-lookaround-error` |
+| Hash progress | A file being hashed shows its name and size, a progress bar with "Hashing… 41%", and Cancel. The Hashes card says "Hashing…" until it lands. | `hash-file-working` |
+| Matches | A value in Expected is compared with every result. A match shows "Matches SHA-256." in `ok` with a check under the field, and the matching result is badged "Matches"; no match says so in the text colour with an info icon. Both are announced politely. | `hash-hmac-match` |
+| Linked fields | Number base has one field per base; editing one rewrites the others. A field with a bad digit turns its border `bad`, shows the error under it, and empties the other fields. | `number-base`, `number-base-error` |
+| DST note | A local time that does not exist (clocks go forward) or exists twice (clocks go back) gets a warning line under the input saying what was chosen, such as "02:30 does not exist in America/New_York on that day, because the clocks go forward. It was moved forward by 1 hour." | `timestamp-dst-note` |
+| YAML notes | Under the JSON output, warning lines say what YAML had that JSON cannot keep: comments left out, custom tags ignored, and YAML 1.1 words such as `yes` kept as text. | `json-yaml-note` |
+| Shown passwords | Generated passwords are shown in `MONO`, each with its own Copy. Copy and Copy all use the expiring secret copy, and a note under the list says when the clipboard clears, following Settings. With no kind of character chosen the list says "Choose at least one kind of character" and Generate again and Copy all are disabled. | `password-default`, `password-none-chosen` |
+| Diff marks | Removed lines have a `bad` bar at the left edge and a `bad_bg` tint, added lines an `ok` bar and an added tint; the words that differ within a changed line are tinted more strongly. The summary reads "4 changed · 1 added", changed and removed counts in `bad`, added in `ok`. | `compare-side-by-side`, `compare-inline` |
+
 ## Accepted gaps
 
 - **Segmented controls** are drawn by the app (`ui::segmented`) rather than a kit component, to
@@ -136,3 +155,20 @@ Approved with the step 4 screens on 18 December 2026:
 - **Screens the canvas did not draw** follow the patterns of the drawn ones: the key dialog
   (`jwt-key-dialog`), the empty certificate viewer (`cert-empty`) and QR Read (`qr-read-empty`,
   `qr-read-result`).
+
+Approved with the step 5 screens (the remaining tools and smart paste) on 18 December 2026:
+
+- **Home's paste preview**: the canvas shows the start of the pasted text in a field; the app
+  shows only its summary, because the smart paste spec says the content is never shown.
+- **Tool icons**: suggestion rows have no tool icon, as the app's favourites cards have none.
+  The rows' text sits 10 points in from "Suggested tools" so the best match's tint has room.
+- **Text compare panes**: the canvas draws the diff inside the two panes. The app keeps the panes
+  as editors (Rune's text editor cannot tint lines) and shows the diff in a Differences card
+  below, with the summary in its header rather than in the choices row.
+- **Diff marks**: a coloured bar and tint, not `−` and `+` characters, as you chose.
+- **Previous and Next change** buttons are not built: the spec does not ask for them, and the
+  diff view scrolls.
+- **Ignore whitespace and Ignore case** are switches, like every other on/off choice in the app,
+  rather than check boxes; Swap sides sits at the end of the choices row rather than in the header.
+- **Screens the canvas did not draw** (the nine other tools) follow the layouts listed in
+  `docs/v1-features.md`, as shown in their scenes.

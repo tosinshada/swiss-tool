@@ -6,8 +6,11 @@ use crate::State;
 use crate::theme::{Theme, ty};
 
 mod controls;
+mod tool;
 #[allow(unused_imports)]
 pub use controls::*;
+#[allow(unused_imports)]
+pub use tool::*;
 
 /// A 28-point button: card fill and border, or the accent fill when `primary`.
 fn base_button(key: impl Into<String>, label: &str, primary: bool, t: &Theme) -> El {

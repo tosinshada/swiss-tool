@@ -7,15 +7,28 @@ use swiss_core::catalog::{self, Group, Tool};
 use swiss_core::history::History;
 
 use crate::clock::Clock;
+use crate::handoff::Handoff;
 use crate::prefs::{Saved, Store};
 use crate::secrets::ClearAfter;
 use crate::shell::search::Search;
+use crate::smart_paste::SmartPaste;
 use crate::theme::ThemeSetting;
 use crate::tools::base64::Base64;
 use crate::tools::certificate::Certificate;
+use crate::tools::compare::Compare;
+use crate::tools::hash::Hash;
+use crate::tools::html::Html;
+use crate::tools::json::Json;
+use crate::tools::json_yaml::JsonYaml;
 use crate::tools::jwt::Jwt;
 use crate::tools::keys::Keys;
+use crate::tools::number_base::NumberBase;
+use crate::tools::password::Password;
 use crate::tools::qr::Qr;
+use crate::tools::regex::RegexTester;
+use crate::tools::timestamp::Timestamp;
+use crate::tools::url::Url;
+use crate::tools::uuid::Uuid;
 
 /// The default sidebar width, and the range it can be dragged to.
 pub const SIDEBAR_WIDTH: f32 = 248.0;
@@ -67,6 +80,19 @@ pub struct State {
     pub certificate: Certificate,
     pub keys: Keys,
     pub qr: Qr,
+    pub url: Url,
+    pub html: Html,
+    pub hash: Hash,
+    pub password: Password,
+    pub json: Json,
+    pub json_yaml: JsonYaml,
+    pub timestamp: Timestamp,
+    pub number_base: NumberBase,
+    pub uuid: Uuid,
+    pub regex: RegexTester,
+    pub compare: Compare,
+    /// What was pasted on Home, while Home is shown.
+    pub smart_paste: SmartPaste,
     pub store: Store,
     /// "Now" for relative times: the real time in the app, fixed in tests and scenes.
     pub clock: Clock,
@@ -109,6 +135,18 @@ impl State {
             certificate: Certificate::default(),
             keys: Keys::default(),
             qr: Qr::default(),
+            url: Url::default(),
+            html: Html::default(),
+            hash: Hash::default(),
+            password: Password::default(),
+            json: Json::default(),
+            json_yaml: JsonYaml::default(),
+            timestamp: Timestamp::default(),
+            number_base: NumberBase::default(),
+            uuid: Uuid::default(),
+            regex: RegexTester::default(),
+            compare: Compare::default(),
+            smart_paste: SmartPaste::default(),
             store,
             clock: Clock::System,
         }
@@ -125,8 +163,21 @@ impl State {
                 self.store.save_open_groups(&self.open_groups);
             }
         }
-        // Private material is hidden again whenever the page changes.
+        // Private material is hidden again whenever the page changes, and passwords are
+        // dropped: they are made afresh each time the page opens.
         self.keys.hide();
+        self.password.drop_all();
+        // What was pasted on Home is held only while Home is shown.
+        if page != Page::Home {
+            self.smart_paste.clear();
+        }
+        if matches!(page, Page::Tool(tool) if tool.id == "password") {
+            self.password.generate();
+        }
+        // New IDs each time UUID opens.
+        if matches!(page, Page::Tool(tool) if tool.id == "uuid") {
+            self.uuid.generate(self.clock.now_ms());
+        }
         self.page = page;
         self.nav_open = false;
         self.history_cleared = false;
@@ -135,6 +186,38 @@ impl State {
     /// [`Self::go_at`] with the time the handler runs.
     pub fn go(&mut self, page: Page, tx: &mut Tx) {
         self.go_at(page, tx.unix_ms().div_euclid(1000));
+    }
+
+    /// Opens `tool` with content already in it, as smart paste does: the tool takes the content
+    /// as if it had been pasted there, then its page is shown and recorded as recent.
+    pub fn open_with_at(&mut self, tool: &'static Tool, handoff: Handoff, now: i64) {
+        self.receive(tool, handoff);
+        self.go_at(Page::Tool(tool), now);
+    }
+
+    /// [`Self::open_with_at`] with the time the handler runs.
+    pub fn open_with(&mut self, tool: &'static Tool, handoff: Handoff, tx: &mut Tx) {
+        self.open_with_at(tool, handoff, tx.unix_ms().div_euclid(1000));
+    }
+
+    /// Hands content to the tool's own state.
+    fn receive(&mut self, tool: &'static Tool, handoff: Handoff) {
+        match tool.id {
+            "base64" => self.base64.receive(handoff),
+            "jwt" => self.jwt.receive(handoff),
+            "certificate" => self.certificate.receive(handoff),
+            "qr" => self.qr.receive(handoff),
+            "url" => self.url.receive(handoff),
+            "html" => self.html.receive(handoff),
+            "hash" => self.hash.receive(handoff),
+            "json" => self.json.receive(handoff),
+            "json-yaml" => self.json_yaml.receive(handoff),
+            "timestamp" => self.timestamp.receive(handoff),
+            "number-base" => self.number_base.receive(handoff),
+            "uuid" => self.uuid.receive(handoff),
+            "regex" => self.regex.receive(handoff),
+            _ => {}
+        }
     }
 
     /// Opens the tool with this ID, if there is one.

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Swiss Tool">
+  <rect width="64" height="64" rx="14" fill="#005fb8"/>
+  <g fill="none" stroke-width="7" stroke-linecap="round">
+    <path d="M22 42V18" stroke="#8fb9e0"/>
+    <path d="M22 42 38.97 25.03" stroke="#c7dcef"/>
+    <path d="M22 42H46" stroke="#ffffff"/>
+  </g>
+  <circle cx="22" cy="42" r="7.5" fill="#ffffff"/>
+  <circle cx="22" cy="42" r="2.75" fill="#005fb8"/>
+</svg>

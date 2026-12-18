@@ -141,6 +141,22 @@ impl Jwt {
     }
 
     /// Empties the token. The key stays, so the next token can be checked with it.
+    /// Takes a token or a public key handed over by smart paste.
+    pub fn receive(&mut self, handoff: crate::handoff::Handoff) {
+        let crate::handoff::Handoff::Text { text, .. } = handoff else {
+            return;
+        };
+        if swiss_core::jwt::parse(&text).is_ok() || !looks_like_key(&text) {
+            self.set_text(&text);
+        } else {
+            // A public key: keep it for checking signatures, and open the key dialog on it.
+            self.public.replace_text(text);
+            self.set_key_kind(KeyKind::PublicKey);
+            self.dialog_open = true;
+            self.recheck();
+        }
+    }
+
     pub fn clear(&mut self) {
         self.input.replace_text("");
         self.note = None;
@@ -205,6 +221,12 @@ impl Jwt {
 }
 
 // Handlers for the page's controls.
+
+/// Whether pasted text is a public key (PEM or JWK) rather than a token.
+fn looks_like_key(text: &str) -> bool {
+    let text = text.trim_start();
+    text.starts_with("-----BEGIN") || text.starts_with('{')
+}
 
 pub fn paste(_: &mut State, tx: &mut Tx) {
     tx.read_clipboard(|s: &mut State, content: &ClipboardContent, tx: &mut Tx| {
