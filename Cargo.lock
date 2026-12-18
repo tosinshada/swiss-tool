@@ -165,6 +165,11 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a#24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a"
 
 [[package]]
+name = "rune-base64"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a#24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a"
+
+[[package]]
 name = "rune-brotli"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a#24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a"
@@ -900,6 +905,10 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 [[package]]
 name = "swiss-core"
 version = "0.1.0"
+dependencies = [
+ "rune-base64",
+ "rune-json",
+]
 
 [[package]]
 name = "swiss-tool"

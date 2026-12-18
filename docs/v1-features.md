@@ -1,6 +1,6 @@
 # Swiss Tool: version 1 features
 
-Status: step 1 of the build order (foundation) is done. In UI design, the direction is chosen and the key screens are drafted, waiting for your approval. Updated 18 December 2026.
+Status: steps 1 and 2 of the build order (foundation and UI design) are done; the first complete tool is next. Updated 18 December 2026.
 
 Swiss Tool is a desktop app for the small developer jobs that usually mean pasting data into a website: decoding a token, reading a certificate, making a key. It works offline, so tokens and keys stay on your machine.
 
@@ -65,6 +65,7 @@ The tools marked ★ are the ones you named. They get built first.
 
 ## How the app works
 
+- **Favourites:** every tool page has a star beside its title that adds it to Favourites. The star is an addition to the approved design, made in step 3.
 - **Finding a tool:** the sidebar has links to Home, Favourites, Recent and Settings, then the tools in folders grouped as above. The search button or `Ctrl+K` opens a search box over the app, with quick actions, recent tools, and tabs to narrow the results.
 - **Smart paste:** paste anything on the home screen and the app suggests matching tools, such as JWT for a token. It reads the clipboard only when you paste.
 - **Live results:** output updates as you type. Slow work, such as RSA keys and large files, runs in the background.
@@ -76,7 +77,7 @@ The tools marked ★ are the ones you named. They get built first.
 ## Privacy rules
 
 - The app makes no network requests.
-- It saves only settings, favourites and window position. Tool inputs and outputs are never saved unless you export them.
+- It saves only settings (theme, open sidebar groups, sidebar width), favourites, recent tools (the tool's ID and when you opened it) and window position. Tool inputs and outputs are never saved unless you export them. A test checks that text typed into Base64 never reaches the settings file.
 - Passwords for `.pfx` files are used once to open the file and never saved.
 - Private keys and secrets are hidden until you reveal them, and are copied using Rune's expiring clipboard option.
 
@@ -114,13 +115,13 @@ Rune can render the app to an image and drive it with scripted input, without op
 
 A few things still need a check in the real app: clipboard, drag and drop, and file pickers.
 
-## UI design phase
+## UI design phase (done)
 
 This phase settles how the app looks and works before any tool is built. The screens are designed in Claude Design, on a canvas called [Swiss Tool: screens](https://claude.ai/artifact/CNfTeTEhVb3VoaJHiRWvnz) (private to you until you share it). Each screen is 1040 × 720 pixels, with sample data, in light and dark. Because the canvas is not drawn by Rune, the first complete tool (step 3 of the build order) is where we confirm Rune can match the design.
 
 **1. Direction (done).** Three directions for the JWT tool. You chose **Workbench**: calm and native to Windows 11, with a grouped sidebar and the search box described in [How the app works](#how-the-app-works). The other two, Inspector and Console, are kept on the canvas's Archive page.
 
-**2. Key screens (drafted, waiting for approval).** The Workbench direction applied to screens that cover every layout the 16 tools need. The sidebar and search are one shared component, so every screen uses the same navigation:
+**2. Key screens (done, approved 18 December 2026).** The Workbench direction applied to screens that cover every layout the 16 tools need. The sidebar and search are one shared component, so every screen uses the same navigation:
 
 | Screen | Layout it settles | Also used by |
 |---|---|---|
@@ -133,15 +134,15 @@ This phase settles how the app looks and works before any tool is built. The scr
 | Text compare | Side-by-side content | |
 | Settings | Forms and preferences | |
 
-**3. States and rules.** Empty, error, working and copied states, narrow window sizes, keyboard focus, and a short set of rules for colour, type and spacing.
+**3. States and rules (moved to the build).** Empty, error, working and copied states, narrow window sizes, keyboard focus, and a short set of rules for colour, type and spacing. These were not drawn in this phase. Each is settled with the first tool that needs it, starting with Base64.
 
 **Done when** you have approved the key screens in light and dark. The canvas and the rules are the reference for the build.
 
 ## Build order
 
 1. **Foundation (done):** install Rust, get Rune's `hello` example rendering headlessly, and create the project.
-2. **UI design:** the phase above, ending with your approval.
-3. **First complete tool:** app shell, navigation and theme, with Base64 working end to end. This sets the pattern for the rest.
+2. **UI design (done):** the phase above, ending with your approval.
+3. **First complete tool (done, 18 December 2026):** app shell, navigation and theme, with Base64 working end to end. This sets the pattern for the rest. The rules it settled are in [UI rules](ui-rules.md), and you approved the rendered screens against the canvas.
 4. **Your named tools:** JWT, certificate viewer, key generator and QR code.
 5. **Remaining tools:** the other 11, then smart paste.
 6. **Release:** accessibility pass, icon, and a portable Windows build.
@@ -149,5 +150,5 @@ This phase settles how the app looks and works before any tool is built. The scr
 ## Risks and prerequisites
 
 - **Rune builds and renders headlessly on this PC**, using Rust 1.99.1 and the Visual Studio C++ tools. Scripted clicks work too.
-- **Some Windows features are still untested here:** clipboard, drag and drop, and file pickers. We know them only from Rune's documentation and source, and test each with the first tool that uses it.
+- **Clipboard, drag and drop, and file pickers** are covered by headless tests in step 3 (Paste and Copy through Rune's in-memory clipboard, Choose file and Save through scripted dialogs, drops through `drop_files`). They were also checked by hand in the real app on Windows on 18 December 2026, and all worked: paste and copy, the file picker, saving, dragging in a PNG and previewing it after decoding, the theme following into the title bar, and favourites, recent tools, theme and window position kept across a restart.
 - **Rune is pre-release.** We pin one revision and upgrade deliberately. The pinned revision is `24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a`.

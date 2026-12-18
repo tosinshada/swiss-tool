@@ -1,0 +1,47 @@
+# Renders every design scene in light and dark into target/snaps/, for comparison with the
+# canvas. Runs headlessly: no window opens and the user's settings file is never read.
+#
+#   pwsh scripts/render-scenes.ps1
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+cargo build -p swiss-tool
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$exe = Join-Path $root 'target/debug/swiss-tool.exe'
+$out = Join-Path $root 'target/snaps'
+New-Item -ItemType Directory -Force $out | Out-Null
+
+# Scene name and window size. base64-narrow checks the stacked layout.
+$scenes = [ordered]@{
+    'home-empty'         = '1040x720'
+    'home-filled'        = '1040x720'
+    'favourites'         = '1040x720'
+    'recent'             = '1040x720'
+    'settings'           = '1040x720'
+    'search-open'        = '1040x720'
+    'base64-empty'       = '1040x720'
+    'base64-encode'      = '1040x720'
+    'base64-decode-json' = '1040x720'
+    'base64-error'       = '1040x720'
+    'base64-image'       = '1040x720'
+    'base64-binary'      = '1040x720'
+    'base64-working'     = '1040x720'
+    'base64-copied'      = '1040x720'
+    'base64-narrow'      = '700x600'
+}
+
+$count = 0
+foreach ($scene in $scenes.Keys) {
+    foreach ($theme in 'light', 'dark') {
+        $file = Join-Path $out "$scene-$theme.png"
+        & $exe --snap $file --scene $scene --theme $theme --size $scenes[$scene] 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $file)) {
+            Write-Error "Rendering $scene ($theme) failed"
+        }
+        $count++
+    }
+}
+Write-Host "Rendered $count images into $out"

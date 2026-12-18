@@ -28,6 +28,21 @@ impl Group {
         }
     }
 
+    /// Stable identifier, used in saved settings and element keys.
+    pub fn id(self) -> &'static str {
+        match self {
+            Group::EncodeDecode => "encode-decode",
+            Group::Security => "security",
+            Group::QrCodes => "qr-codes",
+            Group::DataConversion => "data-conversion",
+            Group::Text => "text",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Group> {
+        Group::ALL.into_iter().find(|g| g.id() == id)
+    }
+
     pub fn tools(self) -> impl Iterator<Item = &'static Tool> {
         TOOLS.iter().filter(move |t| t.group == self)
     }
@@ -40,14 +55,23 @@ pub struct Tool {
     pub name: &'static str,
     pub group: Group,
     pub summary: &'static str,
+    /// Other words people search with, in lower case.
+    pub search_terms: &'static [&'static str],
 }
 
-const fn tool(id: &'static str, name: &'static str, group: Group, summary: &'static str) -> Tool {
+const fn tool(
+    id: &'static str,
+    name: &'static str,
+    group: Group,
+    summary: &'static str,
+    search_terms: &'static [&'static str],
+) -> Tool {
     Tool {
         id,
         name,
         group,
         summary,
+        search_terms,
     }
 }
 
@@ -57,91 +81,116 @@ pub static TOOLS: [Tool; 16] = [
         "Base64",
         Group::EncodeDecode,
         "Encode and decode text and files",
+        &["b64", "base 64", "encode", "decode", "data uri"],
     ),
     tool(
         "url",
         "URL",
         Group::EncodeDecode,
         "Encode, decode and take apart URLs",
+        &["percent", "encode", "decode", "query", "uri"],
     ),
     tool(
         "html",
         "HTML entities",
         Group::EncodeDecode,
         "Encode and decode HTML entities",
+        &["entities", "escape", "unescape", "amp"],
     ),
     tool(
         "jwt",
         "JWT",
         Group::Security,
         "Decode tokens and verify signatures",
+        &["token", "bearer", "jws", "claims", "signature"],
     ),
     tool(
         "certificate",
         "Certificate viewer",
         Group::Security,
         "Read PEM, DER and PFX certificates",
+        &[
+            "x509", "x.509", "pem", "der", "pfx", "p12", "ssl", "tls", "cert",
+        ],
     ),
     tool(
         "keys",
         "Key generator",
         Group::Security,
         "Create key pairs and random secrets",
+        &["rsa", "ecdsa", "ed25519", "ssh", "keypair", "secret"],
     ),
-    tool("hash", "Hash", Group::Security, "Hash text and files"),
+    tool(
+        "hash",
+        "Hash",
+        Group::Security,
+        "Hash text and files",
+        &[
+            "md5", "sha1", "sha256", "sha3", "hmac", "checksum", "digest",
+        ],
+    ),
     tool(
         "password",
         "Password generator",
         Group::Security,
         "Create strong passwords",
+        &["passphrase", "random", "generator"],
     ),
     tool(
         "qr",
         "QR code",
         Group::QrCodes,
         "Generate and read QR codes",
+        &["qr code", "barcode", "scan"],
     ),
     tool(
         "json",
         "JSON formatter",
         Group::DataConversion,
         "Format, minify and validate JSON",
+        &["format", "pretty", "minify", "validate", "beautify"],
     ),
     tool(
         "json-yaml",
         "JSON ↔ YAML",
         Group::DataConversion,
         "Convert between JSON and YAML",
+        &["yaml", "yml", "convert"],
     ),
     tool(
         "timestamp",
         "Date and timestamp",
         Group::DataConversion,
         "Convert between Unix time and dates",
+        &["unix", "epoch", "time", "date", "iso 8601"],
     ),
     tool(
         "number-base",
         "Number base",
         Group::DataConversion,
         "Convert between number bases",
+        &["binary", "hex", "hexadecimal", "octal", "decimal", "radix"],
     ),
     tool(
         "uuid",
         "UUID",
         Group::DataConversion,
         "Create and inspect UUIDs and ULIDs",
+        &["guid", "ulid", "id", "v4", "v7"],
     ),
     tool(
         "regex",
         "Regex tester",
         Group::Text,
         "Test regular expressions",
+        &["regular expression", "regexp", "pattern", "match"],
     ),
     tool(
         "compare",
         "Text compare",
         Group::Text,
         "Show the differences between two texts",
+        &["diff", "difference", "text diff"],
     ),
 ];
 
@@ -169,6 +218,28 @@ mod tests {
             .collect();
         let all: Vec<_> = TOOLS.iter().map(|t| t.id).collect();
         assert_eq!(grouped, all);
+    }
+
+    #[test]
+    fn every_tool_has_lower_case_search_terms() {
+        for tool in &TOOLS {
+            assert!(
+                !tool.search_terms.is_empty(),
+                "{} has no search terms",
+                tool.id
+            );
+            for term in tool.search_terms {
+                assert_eq!(*term, term.to_lowercase(), "{} term {term}", tool.id);
+            }
+        }
+    }
+
+    #[test]
+    fn group_ids_round_trip() {
+        for group in Group::ALL {
+            assert_eq!(Group::from_id(group.id()), Some(group));
+        }
+        assert_eq!(Group::from_id("nope"), None);
     }
 
     #[test]

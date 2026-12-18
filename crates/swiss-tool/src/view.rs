@@ -1,58 +1,170 @@
-//! Placeholder shell: it lists the tools and shows which one is open. The UI design phase decides
-//! how the app really looks.
+//! The root view: the sidebar beside the current page, and search over both.
 
-use rune::{Cx, El, col, text};
-use rune_kit::Kit;
-use rune_kit::shell::{Sidebar, SidebarRow, SidebarSection, SplitView};
-use swiss_core::catalog::{Group, Tool};
+use rune::{Cx, El, ScrollSpec, col, row};
+use rune_kit::shell::SplitView;
 
 use crate::State;
+use crate::pages::{favourites, home, placeholder, recent, settings};
+use crate::shell::{search, sidebar};
+use crate::state::Page;
+use crate::theme::{Theme, icons};
+use crate::tools;
+use crate::ui;
+
+/// Below this window width the sidebar hides behind a "Show navigation" button.
+pub const NARROW: f32 = 800.0;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let k = Kit::neutral(cx.system_dark());
-    SplitView::new(page(s.tool, &k))
-        .sidebar(&s.sidebar, |s: &mut State| &mut s.sidebar, sidebar(s, &k))
-        .reduced_motion(cx.is_reduced_motion())
-        .build(&k)
+    let dark = s.theme.is_dark(cx.system_dark());
+    let t = Theme::new(dark);
+    let narrow = cx.window_width() < NARROW;
+    let main_width = if narrow {
+        cx.window_width()
+    } else {
+        cx.window_width() - s.sidebar.width()
+    };
+    let mut overlays = Vec::new();
+
+    let (content, scroll) = page(s, &t, cx, main_width, &mut overlays);
+    let main = main_panel(content, scroll, &t);
+
+    let body = if narrow {
+        narrow_layout(s, main, &t)
+    } else {
+        SplitView::new(main)
+            .sidebar(
+                &s.sidebar,
+                |s: &mut State| &mut s.sidebar,
+                sidebar::sidebar(s, &t),
+            )
+            .titlebar(false)
+            .hide_sidebar_toggle()
+            .flat_main(true)
+            .background(Some(t.w.win))
+            .reduced_motion(cx.is_reduced_motion())
+            .build(&t.k)
+    };
+
+    if let Some(search) = &s.search {
+        overlays.push(search::dialog(s, search, &t, cx));
+    }
+    rune_kit::root(
+        body.key("app")
+            .test_id(if dark { "theme-dark" } else { "theme-light" })
+            .fill(t.w.win)
+            .color(t.w.text),
+        overlays,
+    )
 }
 
-fn sidebar(s: &State, k: &Kit) -> El {
-    Group::ALL
-        .into_iter()
-        .fold(Sidebar::new().label("Tools"), |sidebar, group| {
-            let rows: Vec<El> = group
-                .tools()
-                .map(|tool| tool_row(tool, s.tool == tool, k))
-                .collect();
-            sidebar.section(SidebarSection::new(group.title()).rows(rows))
-        })
-        .build(k)
+/// The current page, and whether it scrolls as a whole.
+fn page(
+    s: &State,
+    t: &Theme,
+    cx: &Cx<State>,
+    main_width: f32,
+    overlays: &mut Vec<El>,
+) -> (El, bool) {
+    match s.page {
+        Page::Home => {
+            let columns = (((main_width - 56.0) / 170.0) as usize).clamp(1, 4);
+            (home::page(s, columns, t, cx), true)
+        }
+        Page::Favourites => (favourites::page(s, t), true),
+        Page::Recent => (recent::page(s, t, cx), true),
+        Page::Settings => (settings::page(s, t, overlays), true),
+        Page::Tool(tool) => match tool.id {
+            "base64" => tools::base64::page(s, tool, t, main_width),
+            _ => (placeholder::page(s, tool, t), true),
+        },
+    }
 }
 
-fn tool_row(tool: &'static Tool, selected: bool, k: &Kit) -> El {
-    SidebarRow::new(tool.name)
-        .selected(selected)
-        .on_select(move |s: &mut State, _| s.tool = tool)
-        .build(k)
-        .key(format!("tool-{}", tool.id))
-}
-
-fn page(tool: &Tool, k: &Kit) -> El {
-    col()
-        .key("page")
+/// The raised area the page sits on, inset from the window's top with a rounded corner.
+fn main_panel(content: El, scroll: bool, t: &Theme) -> El {
+    let w = &t.w;
+    let inner = col()
+        .key("page-content")
         .w_full()
-        .padding(24.0)
-        .gap(8.0)
+        .pt(22.0)
+        .px(28.0)
+        .pb(24.0)
+        .child(content);
+    let inner = if scroll {
+        col()
+            .key("page-scroll")
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .child(inner)
+    } else {
+        inner.h_full()
+    };
+    col()
+        .key("main")
+        .w_full()
+        .h_full()
+        .pt(8.0)
+        .fill(w.win)
         .child(
-            text(tool.name)
-                .key("page-title")
-                .font(k.ty.body_medium)
-                .color(k.c.text_base),
+            col()
+                .key("page")
+                .role("main")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(w.layer)
+                .border(1.0, w.layer_border)
+                .corners([8.0, 0.0, 0.0, 0.0])
+                .clip_corners([8.0, 0.0, 0.0, 0.0])
+                .child(inner),
         )
-        .child(text(tool.summary).font(k.ty.body).color(k.c.text_muted))
-        .child(
-            text("This tool is not built yet.")
-                .font(k.ty.body)
-                .color(k.c.text_faint),
-        )
+}
+
+/// A narrow window: the page alone, with a button that shows the navigation over it.
+fn narrow_layout(s: &State, main: El, t: &Theme) -> El {
+    let w = &t.w;
+    let bar = row()
+        .key("narrow-bar")
+        .w_full()
+        .items_center()
+        .px(8.0)
+        .pt(8.0)
+        .child(ui::icon_button(
+            "show-navigation",
+            &icons::MENU,
+            "Show navigation",
+            |s: &mut State| s.nav_open = true,
+            t,
+        ));
+    let mut layout = col()
+        .key("narrow")
+        .w_full()
+        .h_full()
+        .fill(w.win)
+        .child(bar)
+        .child(col().w_full().grow(1.0).min_h(0.0).child(main));
+    if s.nav_open {
+        layout = layout.child(
+            col()
+                .key("nav-scrim")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(w.scrim)
+                .child(
+                    col()
+                        .key("nav-drawer")
+                        .role("dialog")
+                        .label("Navigation")
+                        .modal(true, |s: &mut State| s.nav_open = false)
+                        .w(s.sidebar.width().min(300.0))
+                        .h_full()
+                        .fill(w.win)
+                        .shadow(0.0, 24.0, rune::Color::BLACK.alpha(0.28))
+                        .child(sidebar::sidebar(s, t)),
+                ),
+        );
+    }
+    layout
 }

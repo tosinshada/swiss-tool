@@ -11,6 +11,8 @@ publish = false
 [workspace.dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
+rune-base64 = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
+rune-json = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
 swiss-core = { path = "crates/swiss-core" }
 
 [workspace.lints.rust]
