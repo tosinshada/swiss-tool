@@ -1,0 +1,153 @@
+# Swiss Tool: version 1 features
+
+Status: step 1 of the build order (foundation) is done. In UI design, the direction is chosen and the key screens are drafted, waiting for your approval. Updated 18 December 2026.
+
+Swiss Tool is a desktop app for the small developer jobs that usually mean pasting data into a website: decoding a token, reading a certificate, making a key. It works offline, so tokens and keys stay on your machine.
+
+It is inspired by [DevToys](https://github.com/DevToys-app/DevToys) and built in Rust with [Rune](https://github.com/anomalyco/rune).
+
+## Decisions
+
+Agreed on 17 December 2026:
+
+| Question | Decision |
+|---|---|
+| Should the JWT tool also create and sign tokens? | No, v1 decodes and verifies |
+| Should the certificate viewer open password-protected `.pfx` / `.p12` files? | Yes |
+| Should the app sit in the system tray and open with a global shortcut? | No, v1 is a normal window |
+| Is "Swiss Tool" the final name? | Yes |
+| Should there be a UI design phase? | Yes, before any tool is built |
+
+## Tools in version 1
+
+The tools marked ★ are the ones you named. They get built first.
+
+### Encode and decode
+
+| Tool | What it does in v1 |
+|---|---|
+| ★ Base64 | Encodes and decodes text and files, in standard and URL-safe form. Shows a preview when the decoded data is an image. |
+| URL | Encodes and decodes text. Splits a URL into its parts, with query parameters in a table. |
+| HTML entities | Encodes and decodes text. |
+
+### Security
+
+| Tool | What it does in v1 |
+|---|---|
+| ★ JWT | Shows the header and claims, with dates in readable form and expired tokens flagged. Verifies signatures with a secret or public key (HS, RS, PS, ES and EdDSA families). |
+| ★ Certificate viewer | Opens PEM (pasted or from a file), DER, and password-protected `.pfx` / `.p12` files, including chains. Shows subject, issuer, validity, alternative names, key details, extensions, and SHA-1 and SHA-256 fingerprints. For `.pfx` files, says whether a private key is included but does not display it. |
+| ★ Key generator | Creates RSA (2048, 3072, 4096), EC (P-256, P-384) and Ed25519 key pairs. Exports PEM or OpenSSH format. Also creates random secrets in hex or Base64. |
+| Hash | MD5, SHA-1, SHA-2 and SHA-3 for text and files, with optional HMAC. Compares the result against an expected value. |
+| Password generator | Sets length and character types, and creates several at once. |
+
+### QR codes
+
+| Tool | What it does in v1 |
+|---|---|
+| ★ QR code | **Generate:** from text or a URL, with size and error correction options, saved as PNG or SVG. **Read:** from an image file, a dropped image or a pasted screenshot. |
+
+### Data and conversion
+
+| Tool | What it does in v1 |
+|---|---|
+| JSON formatter | Formats, minifies and validates, pointing to the line of any error. Optionally sorts keys. |
+| JSON ↔ YAML | Converts in both directions. |
+| Date and timestamp | Converts between Unix time (seconds or milliseconds), ISO 8601 and local time, in any time zone. |
+| Number base | Converts between binary, octal, decimal and hexadecimal. |
+| UUID | Creates UUID v4 and v7 and ULID, singly or in bulk. Inspects an existing ID. |
+
+### Text
+
+| Tool | What it does in v1 |
+|---|---|
+| Regex tester | Highlights matches as you type and lists capture groups. Uses Rust regex syntax, which differs slightly from JavaScript and .NET. |
+| Text compare | Shows differences side by side or inline. |
+
+## How the app works
+
+- **Finding a tool:** the sidebar has links to Home, Favourites, Recent and Settings, then the tools in folders grouped as above. The search button or `Ctrl+K` opens a search box over the app, with quick actions, recent tools, and tabs to narrow the results.
+- **Smart paste:** paste anything on the home screen and the app suggests matching tools, such as JWT for a token. It reads the clipboard only when you paste.
+- **Live results:** output updates as you type. Slow work, such as RSA keys and large files, runs in the background.
+- **Input and output:** every tool supports paste and copy. Tools that take files also accept drag and drop.
+- **Errors:** invalid input gets a short explanation beside the field, and your input stays in place.
+- **Appearance:** light and dark themes that follow Windows, with a manual override.
+- **Keyboard and screen readers:** every tool works without a mouse, and controls are labelled.
+
+## Privacy rules
+
+- The app makes no network requests.
+- It saves only settings, favourites and window position. Tool inputs and outputs are never saved unless you export them.
+- Passwords for `.pfx` files are used once to open the file and never saved.
+- Private keys and secrets are hidden until you reveal them, and are copied using Rune's expiring clipboard option.
+
+## Not in version 1
+
+**Next candidates:**
+
+- JWT signing and certificate signing requests
+- System tray and global shortcut
+- XML and SQL formatters, JSONPath tester, CSV ↔ JSON
+- GZip, string escaping, text case and statistics
+- Cron expressions, Markdown preview, image conversion, colour tools, lorem ipsum
+
+**Further out:** fetching a certificate from a live site (this needs network access), plugins, a command-line version, auto-update, and macOS or Linux releases. Rune supports both systems, so we should avoid Windows-only code where we can.
+
+**Blocked by Rune:** opening a certificate by double-clicking it in Explorer. Rune does not yet pass opened files to apps on Windows, so v1 uses drag and drop or the file picker.
+
+## Technical approach
+
+**Structure:** tool logic lives in a plain Rust library with no interface code, so it can be tested alone. The Rune app sits on top, and each tool registers its name, group, search terms and paste detector in one place.
+
+**Interface:** Rune's component library, `rune-kit`, already has the sidebar, code editor with syntax highlighting, diff view, tables and form controls we need.
+
+**Libraries:** we use established Rust libraries for cryptography, certificates and QR codes. Candidates are `x509-parser`, `p12-keystore`, the RustCrypto family, `ssh-key`, `qrcode` and `rqrr`. We check each for security advisories before adopting it.
+
+### Checking the work headlessly
+
+Rune can render the app to an image and drive it with scripted input, without opening a window. A tool is done when:
+
+1. Its logic passes tests against published examples, such as those in the JWT and Base64 standards.
+2. Generated keys are accepted by `openssl` or `ssh-keygen`, and generated QR codes read back correctly.
+3. `.pfx` files made with both older and current encryption open correctly, and a wrong password gives a clear error (certificate viewer only).
+4. Its empty, filled and error states have been rendered in light and dark, and match the approved design.
+5. A scripted run completes its main task, and its controls have labels in the element tree.
+
+A few things still need a check in the real app: clipboard, drag and drop, and file pickers.
+
+## UI design phase
+
+This phase settles how the app looks and works before any tool is built. The screens are designed in Claude Design, on a canvas called [Swiss Tool: screens](https://claude.ai/artifact/CNfTeTEhVb3VoaJHiRWvnz) (private to you until you share it). Each screen is 1040 × 720 pixels, with sample data, in light and dark. Because the canvas is not drawn by Rune, the first complete tool (step 3 of the build order) is where we confirm Rune can match the design.
+
+**1. Direction (done).** Three directions for the JWT tool. You chose **Workbench**: calm and native to Windows 11, with a grouped sidebar and the search box described in [How the app works](#how-the-app-works). The other two, Inspector and Console, are kept on the canvas's Archive page.
+
+**2. Key screens (drafted, waiting for approval).** The Workbench direction applied to screens that cover every layout the 16 tools need. The sidebar and search are one shared component, so every screen uses the same navigation:
+
+| Screen | Layout it settles | Also used by |
+|---|---|---|
+| Home | Sidebar, favourites, search, smart paste | Whole app |
+| Base64 | Text in, text out | URL, HTML entities, JSON formatter, JSON ↔ YAML |
+| JWT | One input, structured results | Timestamp, number base, regex tester |
+| Certificate viewer | File input, password prompt, long details | Hash (files) |
+| Key generator | Options, then generated output | Password, UUID |
+| QR code | Image input and output, two modes | |
+| Text compare | Side-by-side content | |
+| Settings | Forms and preferences | |
+
+**3. States and rules.** Empty, error, working and copied states, narrow window sizes, keyboard focus, and a short set of rules for colour, type and spacing.
+
+**Done when** you have approved the key screens in light and dark. The canvas and the rules are the reference for the build.
+
+## Build order
+
+1. **Foundation (done):** install Rust, get Rune's `hello` example rendering headlessly, and create the project.
+2. **UI design:** the phase above, ending with your approval.
+3. **First complete tool:** app shell, navigation and theme, with Base64 working end to end. This sets the pattern for the rest.
+4. **Your named tools:** JWT, certificate viewer, key generator and QR code.
+5. **Remaining tools:** the other 11, then smart paste.
+6. **Release:** accessibility pass, icon, and a portable Windows build.
+
+## Risks and prerequisites
+
+- **Rune builds and renders headlessly on this PC**, using Rust 1.99.1 and the Visual Studio C++ tools. Scripted clicks work too.
+- **Some Windows features are still untested here:** clipboard, drag and drop, and file pickers. We know them only from Rune's documentation and source, and test each with the first tool that uses it.
+- **Rune is pre-release.** We pin one revision and upgrade deliberately. The pinned revision is `24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a`.

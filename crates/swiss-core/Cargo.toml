@@ -1,0 +1,9 @@
+[package]
+name = "swiss-core"
+description = "Tool logic for Swiss Tool, with no interface code."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

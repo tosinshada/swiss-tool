@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/swiss-core", "crates/swiss-tool"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Every Rune line must use the same URL and the same rev.
+[workspace.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
+swiss-core = { path = "crates/swiss-core" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev.package."*"]
+debug = false
