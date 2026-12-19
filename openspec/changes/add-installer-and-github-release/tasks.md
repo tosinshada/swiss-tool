@@ -20,8 +20,10 @@ Tasks marked **(you)** need your GitHub account, your password or your eyes on a
 
 - [x] 3.1 Add `.github/workflows/release.yml` with only the `build` job from design decision 1: started by `v*` tags and by hand, `windows-2025`, read-only permissions, actions pinned to commit SHAs, `cargo-about` at the version in `docs/security-advisories.md`, and the staged folder uploaded as `unsigned-build` for seven days; verify the file has no reference to any secret
   - The file holds both jobs. The `build` job has no secret and a read-only token. Dependencies are not cached between runs, unlike the first design: a cache from another run could reach a signed release.
-- [ ] 3.2 Once you agree to push it, run the workflow by hand; verify format, lint, every test, the release build, the DLL check and staging pass on the runner, and record how long it takes
-- [ ] 3.3 Fix whatever depends on this PC (fonts, time zone, graphics, paths), without skipping or weakening a test; verify the run passes on GitHub and `cargo test --workspace` still passes here
+- [x] 3.2 Once you agree to push it, run the workflow by hand; verify format, lint, every test, the release build, the DLL check and staging pass on the runner, and record how long it takes
+  - Passed first time on 19 December 2026 at commit `b710669`: https://github.com/tosinshada/swiss-tool/actions/runs/50537330048. It took 27 minutes: 3 to install `cargo-about`, 8 for format, lint and tests, 14 for the release build, and 1 to stage. The 90-minute limit stays. The artifact holds the five staged files and `release.json`, and the `release` job was skipped.
+- [x] 3.3 Fix whatever depends on this PC (fonts, time zone, graphics, paths), without skipping or weakening a test; verify the run passes on GitHub and `cargo test --workspace` still passes here
+  - Nothing needed fixing. The same 527 tests pass on the runner and here, with the same 4 ignored.
 
 ## 4. Installer
 
@@ -41,8 +43,10 @@ Tasks marked **(you)** need your GitHub account, your password or your eyes on a
 ## 5. Signing key
 
 - [x] 5.1 Change `scripts/new-signing-cert.ps1` as in design decision 2: exportable key, password prompt, a `.pfx` path that must be outside the repository, the store copy made non-exportable, and `-Replace`; verify with a throwaway subject that the `.pfx` opens only with its password, the store copy cannot be exported, a path inside the repository is refused, and an existing certificate stops it without `-Replace`; then remove the throwaway certificate
-- [ ] 5.2 **(you)** Run the script with `-Replace` to create the real certificate, and keep the `.pfx` and its password in your password manager; verify `release/SwissTool-signing.cer` and `release/signing.json` hold the new thumbprint, and `git status` shows no `.pfx`
-- [ ] 5.3 **(you)** Create the `release` environment (your approval required, only `v*` tags, administrators cannot skip it) and add `SIGNING_PFX_BASE64` and `SIGNING_PFX_PASSWORD` to it; verify `gh secret list --env release` lists both names and `gh secret list` lists neither
+- [x] 5.2 **(you)** Run the script with `-Replace` to create the real certificate, and keep the `.pfx` and its password in your password manager; verify `release/SwissTool-signing.cer` and `release/signing.json` hold the new thumbprint, and `git status` shows no `.pfx`
+  - Done on 19 December 2026. Both files hold the new thumbprint, no `.pfx` is in the repository, and the stored key cannot be exported. Keeping the `.pfx` safe is your own check.
+- [x] 5.3 **(you)** Create the `release` environment (your approval required, only `v*` tags, administrators cannot skip it) and add `SIGNING_PFX_BASE64` and `SIGNING_PFX_PASSWORD` to it; verify `gh secret list --env release` lists both names and `gh secret list` lists neither
+  - Done on 19 December 2026. The environment was created with `gh api` and its settings read back. Both secrets are listed for `release` and neither for the repository. Whether the key matches the certificate is first checked by the import step in 8.3.
 
 ## 6. Release job
 
@@ -57,7 +61,8 @@ Tasks marked **(you)** need your GitHub account, your password or your eyes on a
 
 ## 8. First release
 
-- [ ] 8.1 Run the full local build from a clean commit; verify it passes with the new certificate and the zip, installer and checksums check out
+- [x] 8.1 Run the full local build from a clean commit; verify it passes with the new certificate and the zip, installer and checksums check out
+  - Passed on 19 December 2026 from a clean commit in a temporary clone, with the new certificate `40DDAE01CB1DA6ED24016FA00D437F9190921FD4`. The app and installer are signed and timestamped, both checksums match, the app opened from the zip, and the README and release notes show the new thumbprint.
 - [ ] 8.2 Once you agree, push the tag `v0.1.0`; verify the `release` job waits for you and cannot start signing before you approve
 - [ ] 8.3 **(you)** Approve the run; verify the draft "Swiss Tool 0.1.0" holds exactly the three files, and that the job's log shows no part of the key or password
 - [ ] 8.4 Download the three files from the draft and check them; verify the checksums, all signatures and `gh attestation verify` for both downloads, and that a copy with one byte changed fails each check
