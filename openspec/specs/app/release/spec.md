@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How Swiss Tool is delivered to people: a signed, portable Windows package with its icon, version details, notices and checksums, what it needs to run, and what it leaves on the PC.
+How Swiss Tool is delivered to people: a signed installer and a signed portable package, published on GitHub, with their icon, version details, licence, notices and checksums, what they need to run, and what they leave on the PC.
 
 ## Requirements
 

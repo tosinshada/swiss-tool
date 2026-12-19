@@ -3,6 +3,7 @@ name = "swiss-core"
 description = "Tool logic for Swiss Tool, with no interface code."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

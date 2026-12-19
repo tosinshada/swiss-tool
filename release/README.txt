@@ -8,29 +8,47 @@ number bases, UUIDs, regular expressions, text compare and more.
 It works entirely offline. Nothing you paste, open or create leaves this PC.
 
 
-Running it
-----------
+Two ways to run it
+------------------
+
+Swiss Tool comes as an installer and as a zip. Both hold the same app, need
+no administrator rights and no other software, and share the same settings.
+
+Installed, with SwissTool-{version}-windows-x64-setup.exe:
+
+1. Open the installer and follow its steps. It installs Swiss Tool for you
+   only, not for other people who use this PC.
+2. Open Swiss Tool from the Start menu.
+
+To update, run the installer of the newer version. Your settings are kept.
+
+Without installing, with SwissTool-{version}-windows-x64.zip:
 
 1. Unzip the whole folder anywhere you like, such as your Downloads folder
    or a USB stick.
 2. Open SwissTool.exe.
 
-There is nothing to install, no administrator rights are needed, and no
-other software is required. The folder holds:
+Either way, the app's folder holds:
 
   SwissTool.exe             the app
   README.txt                this file
+  LICENSE.txt               Swiss Tool's own licence (MIT)
   THIRD-PARTY-NOTICES.txt   the open-source libraries it uses, and their licences
   SwissTool-signing.cer     the public certificate the app is signed with
+
+The installed folder also holds the uninstaller (the files starting with
+"unins").
 
 
 The first time you open it
 --------------------------
 
 Windows may show a blue "Windows protected your PC" box (Microsoft Defender
-SmartScreen). To open the app, select "More info", then "Run anyway".
+SmartScreen) for the installer or the app. To continue, select "More info",
+then "Run anyway". On a PC with Smart App Control turned on, Windows may not
+let it run at all.
 
-Why it appears: SwissTool.exe is signed, but with a certificate made for this
+Why it appears: Swiss Tool is signed, but with a certificate made for this
 project (self-signed), not one bought from a company that Windows trusts.
 The signature still proves the file has not changed since it was signed;
 it just doesn't prove who signed it. That is what the checks below are for.
@@ -42,32 +60,39 @@ and doing so is not recommended.
 Checking the download
 ---------------------
 
-The zip is published with a file named SHA256SUMS.txt. In PowerShell, in
-the folder you downloaded to, run:
+The commands here are for PowerShell, in the folder you downloaded to. They
+name the installer; for the zip, use SwissTool-{version}-windows-x64.zip.
 
-  Get-FileHash .\SwissTool-{version}-windows-x64.zip -Algorithm SHA256
+The downloads are published with a file named SHA256SUMS.txt. Run:
 
-The hash it prints must match the line for SwissTool-{version}-windows-x64.zip
-in SHA256SUMS.txt. If it doesn't, the download is damaged or has been
-changed: delete it and do not run the app.
+  Get-FileHash .\SwissTool-{version}-windows-x64-setup.exe -Algorithm SHA256
+
+The hash it prints must match the line for that file in SHA256SUMS.txt. If
+it doesn't, the download is damaged or has been changed: delete it and do
+not run it.
+
+To check that GitHub built the file from Swiss Tool's public source code,
+install the GitHub CLI (https://cli.github.com) and run:
+
+  gh attestation verify .\SwissTool-{version}-windows-x64-setup.exe --repo tosinshada/swiss-tool
 
 
 Checking the signature
 ----------------------
 
-The certificate that signs this release:
+The certificate that signs the app, the installer and the uninstaller:
 
   Subject:                    CN=Swiss Tool
   Thumbprint (SHA-1):         {thumbprint}
   SHA-256 fingerprint:        {sha256}
 
-In File Explorer: right-click SwissTool.exe, select Properties, then the
-Digital Signatures tab. Select "Swiss Tool", then Details, then View
-Certificate, then the Details tab. The Thumbprint shown must match the
-SHA-1 thumbprint above. Windows also says the certificate is not trusted:
-that is expected for a self-signed certificate.
+In File Explorer: right-click the installer or SwissTool.exe, select
+Properties, then the Digital Signatures tab. Select "Swiss Tool", then
+Details, then View Certificate, then the Details tab. The Thumbprint shown
+must match the SHA-1 thumbprint above. Windows also says the certificate is
+not trusted: that is expected for a self-signed certificate.
 
-In PowerShell, in the app's folder:
+In PowerShell, in the app's folder (or for the installer, use its name):
 
   $s = Get-AuthenticodeSignature .\SwissTool.exe
   $s.SignerCertificate.Thumbprint
@@ -93,18 +118,27 @@ settings are kept in:
 
   %APPDATA%\SwissTool
 
-(paste that into File Explorer's address bar to open it).
+(paste that into File Explorer's address bar to open it). The installed app
+and the unzipped one use the same settings.
 
 
 Removing everything
 -------------------
 
+If you installed it:
+
+1. Close Swiss Tool.
+2. Open Settings > Apps > Installed apps, find Swiss Tool and uninstall it.
+3. When asked whether to remove your settings too, select Yes.
+
+If you unzipped it:
+
 1. Close Swiss Tool.
 2. Delete the Swiss Tool folder you unzipped.
 3. Delete %APPDATA%\SwissTool.
 
-That removes everything the app has put on this PC. It adds no Start menu
-entries, registry settings, services or scheduled tasks.
+Either way, that removes everything Swiss Tool has put on this PC. It never
+adds services, scheduled tasks or anything that starts with Windows.
 
 
 Supported Windows versions
@@ -126,3 +160,10 @@ Windows settings:
 - Text size (Settings > Accessibility > Text size): the app's text stays the
   same size. To make everything larger, use Settings > System > Display >
   Scale, which the app follows.
+
+
+Licence
+-------
+
+Swiss Tool is open source, under the MIT licence in LICENSE.txt. The source
+code is at https://github.com/tosinshada/swiss-tool.

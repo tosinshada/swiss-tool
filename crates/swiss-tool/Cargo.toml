@@ -3,6 +3,7 @@ name = "swiss-tool"
 description = "Offline desktop tools for developers."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

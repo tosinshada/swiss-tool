@@ -3,30 +3,48 @@
 #
 #   pwsh scripts/build-release.ps1
 #
-# produces target/release/SwissTool-<version>-windows-x64.zip and SHA256SUMS.txt beside it.
-# It stops at the first failure, says which step failed, and leaves no zip behind.
+# produces, in target/release:
+#   SwissTool-<version>-windows-x64-setup.exe   the installer
+#   SwissTool-<version>-windows-x64.zip         the portable app
+#   SHA256SUMS.txt                              the SHA-256 hash of each
+# It stops at the first failure, says which step failed, and leaves none of them behind.
 #
-#   -NoTimestamp   sign without the timestamp server, for an offline trial run
-#   -AllowDirty    build with uncommitted changes, for a trial run
+# Published releases are built by .github/workflows/release.yml, which runs this script in two
+# phases, so that nothing that compiles or runs third-party code can reach the signing key:
 #
-# A trial run still builds, signs and checks the zip, but writes no SHA256SUMS.txt, so it can't
-# be mistaken for a release.
+#   -Phase Build    test and build, then stage the unsigned files. Needs no key.
+#   -Phase Package  sign the staged files and package them. Runs no cargo.
 #
-# Needs: Rust, the Windows SDK (signtool), the Visual Studio C++ tools (dumpbin), cargo-about,
-# and the signing certificate that scripts/new-signing-cert.ps1 creates in your store.
+# Other switches:
+#   -Tag v0.1.0     stop before building if the tag does not match the app's version
+#   -SkipAppCheck   do not open the app from the finished zip
+#   -NoTimestamp    sign without the timestamp server, for an offline trial run
+#   -AllowDirty     build with uncommitted changes, for a trial run
+#
+# A trial run still builds, signs and checks everything, but writes no SHA256SUMS.txt, so it
+# can't be mistaken for a release.
+#
+# Build needs Rust, the Visual Studio C++ tools (dumpbin) and cargo-about. Package needs the
+# Windows SDK (signtool), Inno Setup 6, and the signing certificate that
+# scripts/new-signing-cert.ps1 creates.
 
 param(
+    [ValidateSet('All', 'Build', 'Package')]
+    [string]$Phase = 'All',
+    [string]$Tag,
+    [switch]$SkipAppCheck,
     [switch]$NoTimestamp,
-    [switch]$AllowDirty
+    [switch]$AllowDirty,
+    [string]$TimestampUrl = 'http://timestamp.digicert.com'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$trial = $NoTimestamp -or $AllowDirty
-$timestampUrl = 'http://timestamp.digicert.com'
 $outDir = Join-Path $root 'target/release'
-$expectedFiles = 'SwissTool.exe', 'README.txt', 'THIRD-PARTY-NOTICES.txt', 'SwissTool-signing.cer'
+$stagingRoot = Join-Path $root 'target/release-staging'
+$handoff = Join-Path $stagingRoot 'release.json'
+$expectedFiles = 'SwissTool.exe', 'README.txt', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'SwissTool-signing.cer'
 
 function Step([string]$name) {
     $script:step = $name
@@ -64,14 +82,100 @@ function Find-Dumpbin {
     $found
 }
 
-try {
-    # Nothing from an earlier run may survive a failed one.
-    $version = $null
-    Get-ChildItem $outDir -Filter 'SwissTool-*-windows-x64.zip' -ErrorAction SilentlyContinue | Remove-Item
-    Remove-Item (Join-Path $outDir 'SHA256SUMS.txt') -ErrorAction SilentlyContinue
+function Find-Iscc {
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
+        'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+    )
+    $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $found) { Fail 'Inno Setup 6 not found; install it (see docs/security-advisories.md)' }
+    $banner = & $found '/?' 2>&1 | Select-Object -First 1
+    if ("$banner" -notmatch '^Inno Setup 6 ') { Fail "Inno Setup 6 is needed, but $found says '$banner'" }
+    $found
+}
 
+# Removes the downloads of this and earlier runs, so a failed run never leaves one behind.
+function Remove-Outputs {
+    Get-ChildItem $outDir -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^SwissTool-.+-windows-x64(\.zip|-setup\.exe)$|^SHA256SUMS\.txt$|^release-notes\.md$' } |
+        Remove-Item
+}
+
+# The public half of the signing certificate, as committed to the repository.
+function Read-Signing {
+    $signing = Get-Content -Raw 'release/signing.json' -ErrorAction SilentlyContinue | ConvertFrom-Json
+    if (-not $signing) { Fail 'release/signing.json is missing; run scripts/new-signing-cert.ps1 once' }
+    $cer = Get-PfxCertificate 'release/SwissTool-signing.cer'
+    if ($cer.Thumbprint -ne $signing.thumbprint -or $cer.Subject -ne $signing.subject) {
+        Fail 'release/SwissTool-signing.cer does not match release/signing.json'
+    }
+    [pscustomobject]@{
+        Subject    = $signing.subject
+        Thumbprint = $signing.thumbprint
+        Sha256     = $cer.GetCertHashString('SHA256')
+    }
+}
+
+# Fills in a template from release/, failing on a placeholder it does not know.
+function Expand-Template([string]$template, [string]$version, $signing) {
+    $text = (Get-Content -Raw $template).
+        Replace('{version}', $version).
+        Replace('{thumbprint}', $signing.Thumbprint).
+        Replace('{sha256}', $signing.Sha256)
+    if ($text -match '\{[a-z0-9]+\}') { Fail "$template has an unfilled placeholder: $($Matches[0])" }
+    $text
+}
+
+function Get-SignArguments($signing) {
+    $arguments = @('sign', '/fd', 'SHA256', '/sha1', $signing.Thumbprint, '/s', 'My')
+    if (-not $NoTimestamp) { $arguments += @('/tr', $TimestampUrl, '/td', 'SHA256') }
+    $arguments
+}
+
+# Signs a file. The timestamp server is asked twice before giving up.
+function Invoke-Sign([string]$signtool, $signing, [string]$file) {
+    $attempts = if ($NoTimestamp) { 1 } else { 2 }
+    foreach ($attempt in 1..$attempts) {
+        & $signtool @(Get-SignArguments $signing) $file | Out-Host
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($attempt -lt $attempts) {
+            Write-Warning 'Signing failed; trying once more in 5 seconds.'
+            Start-Sleep -Seconds 5
+        }
+    }
+    Fail "signtool could not sign $(Split-Path -Leaf $file) (tried $attempts times)"
+}
+
+# Checks that a file's signature is ours, intact and timestamped.
+function Assert-Signature([string]$signtool, $signing, [string]$file) {
+    $name = Split-Path -Leaf $file
+    $signature = Get-AuthenticodeSignature $file
+    if ($signature.Status -in 'NotSigned', 'HashMismatch', 'NotSupportedFileFormat') {
+        Fail "the signature status of $name is $($signature.Status)"
+    }
+    if ($signature.SignerCertificate.Thumbprint -ne $signing.Thumbprint) {
+        Fail "$name is signed by $($signature.SignerCertificate.Thumbprint), not $($signing.Thumbprint)"
+    }
+    if (-not $NoTimestamp -and -not $signature.TimeStamperCertificate) { Fail "the signature of $name has no timestamp" }
+    # Windows does not trust a self-signed root, so verification may fail only for that reason.
+    # signtool wraps that message over two lines and writes its count to another stream, so the
+    # lines can arrive in any order: look for each part, and for there being only one error.
+    $verify = & $signtool verify /pa $file 2>&1 | ForEach-Object { "$_" }
+    $verified = $LASTEXITCODE -eq 0
+    $onlyUntrusted = @($verify -match 'SignTool Error:').Count -eq 1 -and
+        ($verify -match 'terminated in a root') -and
+        ($verify -match 'certificate which is not trusted by the trust provider') -and
+        ($verify -match 'Number of errors: 1\s*$')
+    if (-not $verified -and -not $onlyUntrusted) {
+        Fail "signtool verify failed for $name for a reason other than the untrusted root:`n$($verify -join "`n")"
+    }
+    $stamped = if ($signature.TimeStamperCertificate) { 'timestamped' } else { 'not timestamped' }
+    Write-Host "$name is signed by $($signature.SignerCertificate.Subject) ($($signing.Thumbprint)), status $($signature.Status), $stamped"
+}
+
+function Invoke-Build {
     # 1. A clean, committed tree, and the version from Cargo.
-    Step '1. Check the working tree and the signing certificate'
+    Step '1. Check the working tree, the version and the public certificate'
     $head = git rev-parse --verify HEAD 2>$null
     if ($LASTEXITCODE -ne 0) { Fail 'there is no commit to build' }
     $dirty = git status --porcelain
@@ -84,24 +188,11 @@ try {
     $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { Fail 'cargo metadata failed' }
     $version = ($metadata.packages | Where-Object name -eq 'swiss-tool').version
-    $commitTime = [DateTimeOffset]::Parse((git log -1 --format=%cI HEAD))
+    if ($Tag -and $Tag -cne "v$version") {
+        Fail "the tag is $Tag, but the app's version is $version (expected the tag v$version)"
+    }
+    $signing = Read-Signing
     Write-Host "Swiss Tool $version at $($head.Substring(0, 12))"
-
-    # The signing certificate: the public file in the repo must match the key in your store.
-    $signing = Get-Content -Raw 'release/signing.json' -ErrorAction SilentlyContinue | ConvertFrom-Json
-    if (-not $signing) { Fail 'release/signing.json is missing; run scripts/new-signing-cert.ps1 once' }
-    $thumbprint = $signing.thumbprint
-    $cer = Get-PfxCertificate 'release/SwissTool-signing.cer'
-    if ($cer.Thumbprint -ne $thumbprint -or $cer.Subject -ne $signing.subject) {
-        Fail 'release/SwissTool-signing.cer does not match release/signing.json'
-    }
-    $stored = Get-Item "Cert:\CurrentUser\My\$thumbprint" -ErrorAction SilentlyContinue
-    if (-not $stored -or -not $stored.HasPrivateKey) {
-        Fail "the signing certificate $thumbprint and its private key are not in Cert:\CurrentUser\My"
-    }
-    if ($stored.NotAfter -lt (Get-Date)) { Fail "the signing certificate expired on $($stored.NotAfter)" }
-    $sha256 = $cer.GetCertHashString('SHA256')
-    Write-Host "Signing with $($signing.subject), $thumbprint"
 
     # 2. Format, lints and every test.
     Step '2. Format, lint and test'
@@ -133,51 +224,71 @@ try {
     }
     Write-Host "Loads $($dlls.Count) Windows DLLs: $($dlls -join ', ')"
 
-    # 5. The folder that becomes the zip.
-    Step '5. Stage the release folder'
-    $folder = "SwissTool-$version"
-    $staging = Join-Path $root "target/release-staging/$folder"
-    Remove-Item (Split-Path -Parent $staging) -Recurse -Force -ErrorAction SilentlyContinue
+    # 5. The files that go into both downloads, not signed yet.
+    Step '5. Stage the release files'
+    Remove-Item $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
+    $staging = Join-Path $stagingRoot "SwissTool-$version"
     New-Item -ItemType Directory -Force $staging | Out-Null
     Copy-Item $built (Join-Path $staging 'SwissTool.exe')
     Copy-Item 'release/SwissTool-signing.cer' $staging
-    $readme = (Get-Content -Raw 'release/README.txt').
-        Replace('{version}', $version).
-        Replace('{thumbprint}', $thumbprint).
-        Replace('{sha256}', $sha256) -replace "`r?`n", "`r`n"
-    if ($readme -match '\{[a-z0-9]+\}') { Fail "README.txt has an unfilled placeholder: $($Matches[0])" }
+    $readme = (Expand-Template 'release/README.txt' $version $signing) -replace "`r?`n", "`r`n"
     Set-Content -NoNewline -Encoding utf8NoBOM (Join-Path $staging 'README.txt') $readme
+    $licence = (Get-Content -Raw 'LICENSE') -replace "`r?`n", "`r`n"
+    Set-Content -NoNewline -Encoding utf8NoBOM (Join-Path $staging 'LICENSE.txt') $licence
     & (Join-Path $PSScriptRoot 'make-notices.ps1') -OutFile (Join-Path $staging 'THIRD-PARTY-NOTICES.txt')
-    $exe = Join-Path $staging 'SwissTool.exe'
+    # What Package needs to know, so that it never has to run cargo.
+    [ordered]@{
+        version    = $version
+        commit     = $head
+        commitTime = "$(git log -1 --format=%cI HEAD)"
+        dirty      = [bool]$dirty
+    } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM $handoff
+    Write-Host "Staged $($expectedFiles.Count) files in $staging"
+}
 
-    # 6. Sign, then check the signature is ours, intact and timestamped.
-    Step '6. Sign and check the signature'
+function Invoke-Package {
+    # 6. What Build staged, for this very commit, and the key to sign it with.
+    Step '6. Check the staged files and the signing key'
+    if (-not (Test-Path $handoff)) { Fail 'nothing is staged; run -Phase Build first' }
+    # Read the time as text: ConvertFrom-Json would turn it into this PC's local time.
+    $release = [System.Text.Json.JsonDocument]::Parse((Get-Content -Raw $handoff)).RootElement
+    $version = $release.GetProperty('version').GetString()
+    $commit = $release.GetProperty('commit').GetString()
+    $commitTime = [DateTimeOffset]::Parse($release.GetProperty('commitTime').GetString())
+    $dirty = $release.GetProperty('dirty').GetBoolean()
+    $head = git rev-parse --verify HEAD
+    if ($commit -ne $head) { Fail "the staged files are from commit $commit, but $head is checked out" }
+    if ($dirty -and -not $AllowDirty) { Fail 'the staged files were built with uncommitted changes' }
+    if ($Tag -and $Tag -cne "v$version") { Fail "the tag is $Tag, but the staged version is $version" }
+    $trial = $NoTimestamp -or $AllowDirty
+    $folder = "SwissTool-$version"
+    $staging = Join-Path $stagingRoot $folder
+    $staged = Get-ChildItem $staging -Recurse -File | ForEach-Object Name
+    if (Compare-Object @($staged) $expectedFiles) {
+        Fail "the staged folder holds $($staged -join ', ') instead of $($expectedFiles -join ', ')"
+    }
+    $signing = Read-Signing
+    if ((Get-FileHash (Join-Path $staging 'SwissTool-signing.cer')).Hash -ne (Get-FileHash 'release/SwissTool-signing.cer').Hash) {
+        Fail 'the staged certificate is not the one in release/'
+    }
+    $stored = Get-Item "Cert:\CurrentUser\My\$($signing.Thumbprint)" -ErrorAction SilentlyContinue
+    if (-not $stored -or -not $stored.HasPrivateKey) {
+        Fail "the signing certificate $($signing.Thumbprint) and its private key are not in Cert:\CurrentUser\My"
+    }
+    if ($stored.NotAfter -lt (Get-Date)) { Fail "the signing certificate expired on $($stored.NotAfter)" }
     $signtool = Find-Signtool
-    $signArgs = @('sign', '/fd', 'SHA256', '/sha1', $thumbprint, '/s', 'My')
-    if (-not $NoTimestamp) { $signArgs += @('/tr', $timestampUrl, '/td', 'SHA256') }
-    Run $signtool ($signArgs + $exe)
-    $signature = Get-AuthenticodeSignature $exe
-    if ($signature.Status -in 'NotSigned', 'HashMismatch', 'NotSupportedFileFormat') {
-        Fail "the signature status is $($signature.Status)"
-    }
-    if ($signature.SignerCertificate.Thumbprint -ne $thumbprint) {
-        Fail "signed by $($signature.SignerCertificate.Thumbprint), not $thumbprint"
-    }
-    if (-not $NoTimestamp -and -not $signature.TimeStamperCertificate) { Fail 'the signature has no timestamp' }
-    # Windows does not trust a self-signed root, so verification may fail only for that reason.
-    # signtool wraps its messages, so join the lines before looking for that reason.
-    $verify = & $signtool verify /pa $exe 2>&1
-    $verified = $LASTEXITCODE -eq 0
-    $said = ($verify -join ' ') -replace '\s+', ' '
-    $onlyUntrusted = $said -match 'Number of errors: 1 ' -and $said -match 'root certificate which is not trusted'
-    if (-not $verified -and -not $onlyUntrusted) {
-        Fail "signtool verify failed for a reason other than the untrusted root:`n$($verify -join "`n")"
-    }
-    $stamped = if ($signature.TimeStamperCertificate) { 'timestamped' } else { 'not timestamped' }
-    Write-Host "Signed by $($signature.SignerCertificate.Subject) ($thumbprint), status $($signature.Status), $stamped"
+    $iscc = Find-Iscc
+    Write-Host "Swiss Tool $version at $($commit.Substring(0, 12)), signing with $($signing.Subject), $($signing.Thumbprint)"
+    Write-Host "Using $signtool and $iscc"
 
-    # 7. The zip: entries in a fixed order with the commit's time, then its checksum.
-    Step '7. Zip'
+    # 7. Sign the app, then check the signature is ours, intact and timestamped.
+    Step '7. Sign the app'
+    $exe = Join-Path $staging 'SwissTool.exe'
+    Invoke-Sign $signtool $signing $exe
+    Assert-Signature $signtool $signing $exe
+
+    # 8. The zip: entries in a fixed order with the commit's time.
+    Step '8. Zip'
     New-Item -ItemType Directory -Force $outDir | Out-Null
     $zipName = "SwissTool-$version-windows-x64.zip"
     $zipPath = Join-Path $outDir $zipName
@@ -193,10 +304,26 @@ try {
     } finally {
         $zip.Dispose()
     }
-    $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
-    # 8. Unzip it fresh, check exactly the four files, and open the app from there.
-    Step '8. Check the zip and run it'
+    # 9. The installer. Inno Setup signs it and its uninstaller with the command given here, where
+    # $q is a quote and $f the file to sign.
+    Step '9. Build the installer'
+    $setupBase = "SwissTool-$version-windows-x64-setup"
+    $setupPath = Join-Path $outDir "$setupBase.exe"
+    $signCommand = '$q' + $signtool + '$q ' + ((Get-SignArguments $signing) -join ' ') + ' $f'
+    Run $iscc @(
+        '/Q'
+        "/DAppVersion=$version"
+        "/DStaged=$staging"
+        "/Sswisstool=$signCommand"
+        "/O$outDir"
+        "/F$setupBase"
+        (Join-Path $root 'release\SwissTool.iss')
+    )
+    Assert-Signature $signtool $signing $setupPath
+
+    # 10. Unzip it fresh, check exactly the expected files, and open the app from there.
+    Step '10. Check the zip'
     $check = Join-Path ([System.IO.Path]::GetTempPath()) "swisstool-release-check-$PID"
     Remove-Item $check -Recurse -Force -ErrorAction SilentlyContinue
     try {
@@ -208,59 +335,77 @@ try {
         if (Compare-Object @($listed | Sort-Object) @($wanted | Sort-Object)) {
             Fail "the zip holds $($listed -join ', ') instead of $($wanted -join ', ')"
         }
-        # Rune leaves its headless tools out of release builds, so open the real app for a moment,
-        # with its settings in a temporary folder, then close it as a user would.
-        $prefs = Join-Path $env:APPDATA 'SwissTool/prefs.json'
-        $before = if (Test-Path $prefs) { (Get-FileHash $prefs).Hash }
-        $appFolder = Join-Path $check $folder
-        $filesBefore = Get-ChildItem $appFolder -File | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" }
-        $realAppData = $env:APPDATA
-        $tempAppData = Join-Path $check 'appdata'
-        New-Item -ItemType Directory $tempAppData | Out-Null
-        try {
-            $env:APPDATA = $tempAppData
-            $app = Start-Process (Join-Path $appFolder 'SwissTool.exe') -PassThru
-        } finally {
-            $env:APPDATA = $realAppData
-        }
-        try {
-            $deadline = (Get-Date).AddSeconds(30)
-            while (-not $app.HasExited -and $app.MainWindowTitle -ne 'Swiss Tool' -and (Get-Date) -lt $deadline) {
-                Start-Sleep -Milliseconds 200
-                $app.Refresh()
+        Write-Host "The zip holds exactly the $($expectedFiles.Count) expected files."
+        if ($SkipAppCheck) {
+            Write-Host 'Not opening the app (-SkipAppCheck). Open it from the download before publishing.'
+        } else {
+            # Rune leaves its headless tools out of release builds, so open the real app for a moment,
+            # with its settings in a temporary folder, then close it as a user would.
+            $prefs = Join-Path $env:APPDATA 'SwissTool/prefs.json'
+            $before = if (Test-Path $prefs) { (Get-FileHash $prefs).Hash }
+            $appFolder = Join-Path $check $folder
+            $filesBefore = Get-ChildItem $appFolder -File | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" }
+            $realAppData = $env:APPDATA
+            $tempAppData = Join-Path $check 'appdata'
+            New-Item -ItemType Directory $tempAppData | Out-Null
+            try {
+                $env:APPDATA = $tempAppData
+                $app = Start-Process (Join-Path $appFolder 'SwissTool.exe') -PassThru
+            } finally {
+                $env:APPDATA = $realAppData
             }
-            if ($app.HasExited) { Fail "SwissTool.exe closed by itself with exit code $($app.ExitCode)" }
-            if ($app.MainWindowTitle -ne 'Swiss Tool') { Fail 'SwissTool.exe opened no window within 30 seconds' }
-            Start-Sleep -Seconds 2
-            $app.Refresh()
-            if (-not $app.Responding) { Fail 'the Swiss Tool window is not responding' }
-            $null = $app.CloseMainWindow()
-            if (-not $app.WaitForExit(15000)) { Fail 'SwissTool.exe did not close within 15 seconds' }
-            if ($app.ExitCode -ne 0) { Fail "SwissTool.exe exited with $($app.ExitCode)" }
-        } finally {
-            if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+            try {
+                $deadline = (Get-Date).AddSeconds(30)
+                while (-not $app.HasExited -and $app.MainWindowTitle -ne 'Swiss Tool' -and (Get-Date) -lt $deadline) {
+                    Start-Sleep -Milliseconds 200
+                    $app.Refresh()
+                }
+                if ($app.HasExited) { Fail "SwissTool.exe closed by itself with exit code $($app.ExitCode)" }
+                if ($app.MainWindowTitle -ne 'Swiss Tool') { Fail 'SwissTool.exe opened no window within 30 seconds' }
+                Start-Sleep -Seconds 2
+                $app.Refresh()
+                if (-not $app.Responding) { Fail 'the Swiss Tool window is not responding' }
+                $null = $app.CloseMainWindow()
+                if (-not $app.WaitForExit(15000)) { Fail 'SwissTool.exe did not close within 15 seconds' }
+                if ($app.ExitCode -ne 0) { Fail "SwissTool.exe exited with $($app.ExitCode)" }
+            } finally {
+                if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+            }
+            $after = if (Test-Path $prefs) { (Get-FileHash $prefs).Hash }
+            if ($before -ne $after) { Fail 'the check changed your own settings file' }
+            $filesAfter = Get-ChildItem $appFolder -File | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" }
+            if (Compare-Object $filesBefore $filesAfter) { Fail 'the app changed the folder it runs from' }
+            $wrote = Get-ChildItem $tempAppData -Recurse -File | ForEach-Object { [System.IO.Path]::GetRelativePath($tempAppData, $_.FullName) }
+            Write-Host "The app opened from it, closed normally, and left its folder unchanged. Settings written: $(@($wrote) -join ', ')"
         }
-        $after = if (Test-Path $prefs) { (Get-FileHash $prefs).Hash }
-        if ($before -ne $after) { Fail 'the check changed your own settings file' }
-        $filesAfter = Get-ChildItem $appFolder -File | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" }
-        if (Compare-Object $filesBefore $filesAfter) { Fail 'the app changed the folder it runs from' }
-        $wrote = Get-ChildItem $tempAppData -Recurse -File | ForEach-Object { [System.IO.Path]::GetRelativePath($tempAppData, $_.FullName) }
-        Write-Host "The zip holds the four files. The app opened from it, closed normally, and left its folder unchanged. Settings written: $(@($wrote) -join ', ')"
     } finally {
         Remove-Item $check -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # 11. The release notes and the checksums of both downloads.
+    Step '11. Release notes and checksums'
+    $notes = Expand-Template 'release/notes.md' $version $signing
+    Set-Content -NoNewline -Encoding utf8NoBOM (Join-Path $outDir 'release-notes.md') $notes
     if ($trial) {
-        Write-Warning "Trial build: no SHA256SUMS.txt written. $zipPath is not for publishing."
+        Write-Warning "Trial build: no SHA256SUMS.txt written. The files in $outDir are not for publishing."
     } else {
-        Set-Content -Encoding utf8NoBOM (Join-Path $outDir 'SHA256SUMS.txt') "$hash  $zipName"
-        Write-Host "`nRelease ready:`n  $zipPath`n  $(Join-Path $outDir 'SHA256SUMS.txt')`n  SHA-256 $hash" -ForegroundColor Green
+        $sums = foreach ($path in $setupPath, $zipPath) {
+            "$((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path -Leaf $path)"
+        }
+        # With plain line feeds, so that sha256sum -c can read it too.
+        Set-Content -NoNewline -Encoding utf8NoBOM (Join-Path $outDir 'SHA256SUMS.txt') "$($sums -join "`n")`n"
+        Write-Host "`nRelease files ready in ${outDir}:`n$($sums -join "`n")" -ForegroundColor Green
     }
+}
+
+try {
+    Remove-Outputs
+    if ($Phase -in 'All', 'Build') { Invoke-Build }
+    if ($Phase -in 'All', 'Package') { Invoke-Package }
 } catch {
-    # A failed run leaves no zip and no checksum file.
-    Get-ChildItem $outDir -Filter 'SwissTool-*-windows-x64.zip' -ErrorAction SilentlyContinue | Remove-Item
-    Remove-Item (Join-Path $outDir 'SHA256SUMS.txt') -ErrorAction SilentlyContinue
+    # A failed run leaves no downloads and no checksum file.
+    Remove-Outputs
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
-    Write-Host 'No zip was produced.' -ForegroundColor Red
+    Write-Host 'No release files were produced.' -ForegroundColor Red
     exit 1
 }

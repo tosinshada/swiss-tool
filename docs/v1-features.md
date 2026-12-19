@@ -92,7 +92,7 @@ The tools marked ★ are the ones you named. They get built first.
 - GZip, string escaping, text case and statistics
 - Cron expressions, Markdown preview, image conversion, colour tools, lorem ipsum
 
-**Further out:** an installer (version 0.1.0 is a portable zip), fetching a certificate from a live site (this needs network access), plugins, a command-line version, auto-update, and macOS or Linux releases. Rune supports both systems, so we should avoid Windows-only code where we can.
+**Further out:** fetching a certificate from a live site (this needs network access), plugins, a command-line version, auto-update, and macOS or Linux releases. Rune supports both systems, so we should avoid Windows-only code where we can.
 
 **Blocked by Rune:** opening a certificate by double-clicking it in Explorer. Rune does not yet pass opened files to apps on Windows, so v1 uses drag and drop or the file picker.
 
@@ -150,44 +150,80 @@ This phase settles how the app looks and works before any tool is built. The scr
 
 ## Releasing
 
-**What a release is.** One zip, `SwissTool-<version>-windows-x64.zip`, holding a folder
-`SwissTool-<version>` with `SwissTool.exe`, `README.txt`, `THIRD-PARTY-NOTICES.txt` and
-`SwissTool-signing.cer`, and a `SHA256SUMS.txt` published beside it. The app runs from the
-unzipped folder with nothing to install: the C runtime is linked in (`.cargo/config.toml`). It
-writes nothing beside itself. Settings stay in `%APPDATA%\SwissTool`, so deleting the folder and
-that one removes everything. It runs on 64-bit Windows 11.
+**What a release is.** A GitHub release with three files:
 
-**Building one.** Commit everything, then run:
+- `SwissTool-<version>-windows-x64-setup.exe`, the installer. It installs for the current user,
+  without administrator rights, with a Start menu entry and an optional desktop shortcut.
+- `SwissTool-<version>-windows-x64.zip`, the portable app in one folder.
+- `SHA256SUMS.txt`, with the hash of both.
+
+Both hold the same five files: `SwissTool.exe`, `README.txt`, `LICENSE.txt`,
+`THIRD-PARTY-NOTICES.txt` and `SwissTool-signing.cer`. There is nothing else to install: the C
+runtime is linked in (`.cargo/config.toml`). The app writes nothing beside itself. Settings stay
+in `%APPDATA%\SwissTool`, shared by the installed and the portable app; the uninstaller asks
+whether to remove them, and keeps them by default. It runs on 64-bit x64 Windows 11, and the
+installer refuses anything else.
+
+**Making one.**
+
+1. Set the version in `Cargo.toml`, commit, and push.
+2. Push the tag: `git tag v0.1.0`, then `git push origin v0.1.0`. The tag must match the version.
+3. `.github/workflows/release.yml` tests, builds and stages the files. It then waits for you:
+   approve the `release` environment in the run's page on GitHub.
+4. It signs the app, builds the installer, records build attestations and creates a **draft**
+   release.
+5. Download the draft's files on Windows 11. Install, open and uninstall the app, and open the
+   one in the zip: the workflow never opens it. Then publish the draft.
+
+If a draft is bad, delete it and the tag, fix the problem and tag again. Never replace a
+published release; release a new version. Running the workflow by hand (**Run workflow**) only
+tests and builds, without a tag, a key or a release.
+
+**Trying a build on this PC.** Commit everything, then run:
 
 ```powershell
 pwsh scripts/build-release.ps1
 ```
 
-It checks the tree is clean, runs `cargo fmt --check`, clippy and every test, builds, checks the
-`.exe` loads only Windows' own DLLs, stages the folder (filling the README's version and
-certificate details and generating the notices with `scripts/make-notices.ps1`), signs and
-checks the signature, zips with a fixed order and the commit's timestamps,
-unzips the result and opens the app from it for a few seconds, with its settings in a temporary
-folder, then writes `SHA256SUMS.txt`. It stops at the first failure and leaves no zip.
-`-AllowDirty` and `-NoTimestamp` make a trial build with no `SHA256SUMS.txt`. The output is in `target/release/`; posting it, for example to GitHub, is
-done by hand.
+It runs the same steps as the workflow: it checks the tree is clean, runs `cargo fmt --check`,
+clippy and every test, builds, checks the `.exe` loads only Windows' own DLLs, stages the files
+(filling in the README and generating the notices with `scripts/make-notices.ps1`), signs and
+checks the app, zips it, and builds, signs and checks the installer. Unlike the workflow, it then
+opens the app from the zip for a few seconds, with its settings in a temporary folder. It stops
+at the first failure and leaves no release files. `-AllowDirty` and `-NoTimestamp` make a trial
+build with no `SHA256SUMS.txt`. The output is in `target/release/`. Publish only what the
+workflow built, because only that has an attestation.
 
-It needs Rust, the Windows SDK (`signtool`), the Visual Studio C++ tools (`dumpbin`) and
-`cargo-about` (`cargo install --locked cargo-about`). The notices are made fresh for each
-release from `Cargo.lock`, and a library under a licence not listed in `release/about.toml`
-stops the build.
+It needs Rust, the Windows SDK (`signtool`), the Visual Studio C++ tools (`dumpbin`),
+`cargo-about` and Inno Setup 6 (versions in [Security advisories](security-advisories.md)). The
+notices are made fresh for each release from `Cargo.lock`, and a library under a licence not
+listed in `release/about.toml` stops the build.
 
-**The signature and its limits.** `SwissTool.exe` is signed with a self-signed certificate,
-`CN=Swiss Tool`, made once by `scripts/new-signing-cert.ps1` in `Cert:\CurrentUser\My` with a
-non-exportable key. Only its public part (`release/SwissTool-signing.cer`) and its thumbprint
-(`release/signing.json`) are in the repository. Signing is timestamped, so a release stays
-valid after the certificate expires in five years. The signature proves the file is unchanged
-since it was signed; it does not prove who signed it, because Windows does not trust a
-self-signed certificate. So SmartScreen warns the first time the app is opened ("More info",
-then "Run anyway"), and the README shows how to check the checksum and the certificate's
-thumbprint instead. A certificate bought from a certificate authority would remove the warning
-over time; that is not planned. The key exists only on the PC that made it, so a release can
-only be signed there; a new PC means a new certificate, and its thumbprint changes.
+**The signature and its limits.** The app, the installer and the uninstaller are signed with a
+self-signed certificate, `CN=Swiss Tool`. Only its public part (`release/SwissTool-signing.cer`)
+and its thumbprint (`release/signing.json`) are in the repository. Signing is timestamped, so a
+release stays valid after the certificate expires in five years. The signature proves the file is
+unchanged since it was signed; it does not prove who signed it, because Windows does not trust a
+self-signed certificate. So SmartScreen warns ("More info", then "Run anyway"), and the README
+and release notes show how to check the checksum, the attestation and the certificate's
+thumbprint instead. The SignPath Foundation offers open source projects a trusted certificate for
+free, but asks for an established reputation first.
+
+**The signing key.** `scripts/new-signing-cert.ps1` makes the certificate and writes its private
+key to a password-protected `.pfx` outside the repository. Three copies exist: the `.pfx` in your
+password manager, a non-exportable one in `Cert:\CurrentUser\My` on the PC that made it, and the
+secrets `SIGNING_PFX_BASE64` and `SIGNING_PFX_PASSWORD` in the repository's `release` environment.
+That environment needs your approval and allows only `v*` tags. The workflow reads the key in a
+separate job that runs no third-party code apart from Inno Setup, the Windows SDK and GitHub's own
+actions.
+
+If the key leaks, or the certificate is about to expire:
+
+1. Run `scripts/new-signing-cert.ps1` with `-Replace` and a new `.pfx` path.
+2. Replace both secrets, and commit the new `release/SwissTool-signing.cer` and
+   `release/signing.json`.
+3. Release a new version. After a leak, say in its notes, and in those of earlier releases, that
+   the old thumbprint must no longer be trusted.
 
 **Known accessibility gaps** are listed in [UI rules](ui-rules.md#known-accessibility-gaps) and
 in the README.
