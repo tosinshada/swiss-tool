@@ -317,6 +317,8 @@ fn options_card(h: &Hash, t: &Theme) -> El {
         expected_col = expected_col.child(
             row()
                 .key("hash-comparison")
+                // A role keeps the row, and so its live region, in the accessibility tree.
+                .role("status")
                 .gap(6.0)
                 .items_center()
                 .live_region(rune::LiveRegion::Polite)
@@ -383,8 +385,9 @@ fn results_card(h: &Hash, t: &Theme) -> El {
             if a.insecure() {
                 r.note = Some("Not safe for security use. Suitable only as a checksum.");
             }
-            let copy = ui::copy_button(
+            let copy = ui::copy_button_for(
                 copy_key(*a),
+                &name,
                 h.copied.is(&copy_key(*a)),
                 true,
                 super::copy_result(i),

@@ -187,6 +187,8 @@ pub fn dialog(s: &State, search: &Search, t: &Theme, cx: &Cx<State>) -> El {
         .single_line()
         .grow(1.0)
         .min_w(0.0)
+        // Taller than its text, so the click target is the search row rather than one line.
+        .py(12.0)
         .color(w.text)
         .placeholder("Search tools and actions", w.faint)
         .label("Search tools and actions")
@@ -357,7 +359,6 @@ fn result_row(
     let mut r = row()
         .key(format!("result-{index}"))
         .role("option")
-        .label(label)
         .a11y_selected(on)
         .w_full()
         .h(38.0)

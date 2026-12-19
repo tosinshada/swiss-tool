@@ -74,7 +74,6 @@ fn favourite_card(tool: &'static Tool, t: &Theme) -> El {
         .focusable(true)
         .press_on_return()
         .focus_ring(2.0, 0.0, w.accent)
-        .label(tool.name)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| s.go(Page::Tool(tool), tx))
         .child(text(tool.name).font(ty::HEADING).color(w.text).truncate())
         .child(

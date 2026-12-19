@@ -151,7 +151,7 @@ fn copy_is_a_secret_copy_that_follows_settings() {
         board.text().as_deref().map(String::as_str),
         Some(one.as_str())
     );
-    assert_eq!(shown(&rt, "password-0-copy"), "Copied");
+    assert_eq!(shown(&rt, "password-0-copy"), "Copied password 1");
     let said = rt.take_announcements();
     assert!(
         said.iter()

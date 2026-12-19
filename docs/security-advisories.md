@@ -46,3 +46,13 @@ Checked on 18 December 2026 (advisory database of that day, 1,662 advisories, 22
 | `yaml-rust2` | 0.13.2 | Reading YAML in JSON ↔ YAML | Only the event parser is used. Alias expansion is done by Swiss Tool with a 10 MB limit, so a YAML "alias bomb" cannot exhaust memory. |
 | `htmlize` | 1.1.0 | The HTML named character reference table | `unescape` feature. Brings in `phf` and `memchr`. Swiss Tool reads the table and does its own decoding, to count references. |
 | `rune-url` | pinned Rune | URL parsing and percent-encoding | Part of the pinned Rune revision, with no dependencies. |
+
+### Added in step 6 (release)
+
+Checked on 18 December 2026 (advisory database of that day, 1,662 advisories, 239 crates in
+`Cargo.lock`): no vulnerabilities.
+
+| Crate or tool | Version | Used for | Notes |
+|---|---|---|---|
+| `winresource` | 0.1.34 | Compiling the icon and version details into `SwissTool.exe` | Build-time only (a build dependency), so none of its code ships in the app. Default features off: no `toml`. Brings in `version_check`. Uses `rc.exe` from the Windows SDK. |
+| `cargo-about` | 0.9.3 | Generating `THIRD-PARTY-NOTICES.txt` for the release zip | A developer tool installed with `cargo install cargo-about --version 0.9.3 --locked --features cli`, not a dependency of the app. No advisories in the database. |

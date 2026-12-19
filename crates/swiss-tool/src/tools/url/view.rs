@@ -166,12 +166,13 @@ fn output_card(u: &Url, t: &Theme) -> El {
         .child(ui::status("url-output-status", status, t))
 }
 
-/// A Copy button for one part or parameter value.
-fn copy_part(u: &Url, key: String, value: String, t: &Theme) -> El {
+/// A Copy button for one part or parameter value, named after it (`item`).
+fn copy_part(u: &Url, key: String, item: &str, value: String, t: &Theme) -> El {
     let copied = u.copied.is(&key);
     let press_key = key.clone();
-    ui::copy_button(
+    ui::copy_button_for(
         key,
+        item,
         copied,
         true,
         move |s: &mut State, tx: &mut Tx| super::copy_value(s, tx, &press_key, value.clone()),
@@ -223,7 +224,10 @@ fn part_rows(u: &Url, p: &Parts, t: &Theme) -> Vec<El> {
                 } else {
                     v.to_owned()
                 };
-                (v, vec![copy_part(u, format!("{key}-copy"), copy_value, t)])
+                (
+                    v,
+                    vec![copy_part(u, format!("{key}-copy"), label, copy_value, t)],
+                )
             }
             None => ("None", vec![]),
         };
@@ -263,8 +267,9 @@ fn password_row(u: &Url, p: &Parts, t: &Theme) -> El {
         |s: &mut State| s.url.password_shown = !s.url.password_shown,
         t,
     );
-    let copy = ui::copy_button(
+    let copy = ui::copy_button_for(
         "url-part-password-copy",
+        "password",
         u.copied.is("url-part-password-copy"),
         true,
         super::copy_password,
@@ -307,7 +312,13 @@ fn params_card(u: &Url, t: &Theme) -> El {
                 r.value = "(empty)";
                 r.muted = true;
             }
-            let copy = copy_part(u, format!("{key}-copy"), value.clone(), t);
+            let copy = copy_part(
+                u,
+                format!("{key}-copy"),
+                &format!("parameter {} ({name})", i + 1),
+                value.clone(),
+                t,
+            );
             ui::result_row(r, vec![copy], i + 1 == count, t)
         })
         .collect();

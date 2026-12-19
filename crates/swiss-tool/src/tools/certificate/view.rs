@@ -466,6 +466,8 @@ fn link_button(key: &str, label: &str, t: &Theme) -> El {
         .label(label.to_owned())
         .font(ty::BODY)
         .color(t.w.accent)
+        // A 24-point target at least (WCAG 2.5.8), with the text where it was.
+        .py(4.0)
         .focusable(true)
         .press_on_return()
         .focus_ring(2.0, 2.0, t.w.accent)
@@ -485,6 +487,8 @@ fn password_dialog(c: &Certificate, name: &str, t: &Theme) -> El {
         .color(w.text)
         .grow(1.0)
         .min_w(0.0)
+        // Fills the 34-point box, so a click anywhere in it reaches the field.
+        .py(6.0)
         .autofocus()
         .on_edit(|s: &mut State| &mut s.certificate.password)
         .on_submit(|s: &mut State, _tx: &mut Tx| s.certificate.unlock());
@@ -506,9 +510,7 @@ fn password_dialog(c: &Certificate, name: &str, t: &Theme) -> El {
             |s: &mut State| super::toggle_password_shown(s),
             t,
         ));
-    if c.password.focused {
-        input = input.border_sides([1.0, 1.0, 2.0, 1.0], w.accent);
-    }
+    input = ui::input_edge(input, c.password.focused, t);
     let mut body = col()
         .w_full()
         .gap(12.0)

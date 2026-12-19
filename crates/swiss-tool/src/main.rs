@@ -63,15 +63,23 @@ pub fn spec() -> AppSpec<State> {
     }
 }
 
+/// The id of the icon resource that `build.rs` compiles into the executable.
+#[cfg(windows)]
+const ICON_RESOURCE: u16 = 1;
+
 /// The app with its window-wide keys, as the real run and headless tests both use it.
 pub fn app() -> App<State> {
+    // Every window shows the executable's own icon rather than Windows' default one.
+    #[cfg(windows)]
+    rune::set_app_icon_resource(ICON_RESOURCE);
     App::new(spec()).on_key_capture(shell::search::on_key_capture)
 }
 
 fn main() {
     // Rune's command-line tools (`--snap`, `--tree`, `--list-scenes` and the rest) render with
-    // defaults and never touch the user's settings file.
-    if std::env::args().skip(1).any(|a| a.starts_with("--")) {
+    // defaults and never touch the user's settings file. Rune leaves them out of release builds,
+    // which always open normally, whatever the arguments.
+    if cfg!(debug_assertions) && std::env::args().skip(1).any(|a| a.starts_with("--")) {
         app().run();
         return;
     }
@@ -98,3 +106,9 @@ fn main() {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod release_tests;
+
+#[cfg(test)]
+mod a11y_tests;

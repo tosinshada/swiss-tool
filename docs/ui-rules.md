@@ -5,7 +5,7 @@ follows them. The reference design is the [Swiss Tool: screens](https://claude.a
 canvas; where the build differs from it, the difference is listed under [Accepted gaps](#accepted-gaps).
 
 The tokens live in `crates/swiss-tool/src/theme.rs` and the shared controls in
-`crates/swiss-tool/src/ui.rs`. Use them rather than new colours or one-off controls.
+`crates/swiss-tool/src/ui/`. Use them rather than new colours or one-off controls.
 
 ## Colour
 
@@ -20,19 +20,27 @@ Two palettes, light and dark. The theme follows Windows unless Settings override
 | `card_border` | `#e5e5e5` | `#383838` | Card and button outlines |
 | `field` | `#fbfbfb` | `#1f1f1f` | Text boxes, output boxes, segmented controls |
 | `field_border` | `#d6d6d6` | `#3d3d3d` | Their outlines |
+| `field_bottom` | `#8b8b8b` | `#7a7a7a` | The bottom edge of a text box, where its outline darkens as in Windows 11 (3:1 against the surface and the fill). The 2-point accent line replaces it on focus. Output boxes keep the plain outline. |
 | `sel` | `#eaeaea` | `#353535` | Current sidebar item, hover on rows and buttons |
 | `text` | `#1b1b1b` | `#ffffff` | Body text |
 | `muted` | `#5c5c5c` | `#c8c8c8` | Descriptions, icons, hints |
-| `faint` | `#6e6e6e` | `#a0a0a0` | Status lines, placeholders, trailing details |
+| `faint` | `#696969` | `#a0a0a0` | Status lines, placeholders, trailing details |
 | `accent` | `#005fb8` | `#60cdff` | Primary button, current-page bar, focus ring, favourite star |
 | `on_accent` | `#ffffff` | `#003049` | Text and icons on the accent |
 | `bad` / `bad_bg` | `#c42b1c` / `#fde7e9` | `#ff99a4` / `#442726` | Error icon and error box |
-| `json_key`, `json_string`, `json_number`, `json_punct` | `#0451a5`, `#a31515`, `#098658`, `#6e6e6e` | `#9cdcfe`, `#ce9178`, `#b5cea8`, `#a0a0a0` | JSON highlighting |
+| `json_key`, `json_string`, `json_number`, `json_punct` | `#0451a5`, `#a31515`, `#088557`, `#6e6e6e` | `#9cdcfe`, `#ce9178`, `#b5cea8`, `#a0a0a0` | JSON highlighting |
+| `match_shades` | accent at 22% and 40% | accent at 22% and 32% | Alternating regex match highlights behind text |
 | `scrim` | black at 22% | black at 45% | Behind search and the narrow-window navigation |
 | `pop` / `pop_border` | `#ffffff` / `#e5e5e5` | `#2c2c2c` / `#3d3d3d` | Search dialog and menus |
 
 Text colour and font are set on every `text()` and `icon()`; Rune does not inherit them from
 the parent row.
+
+Every pair above meets WCAG 2.2 AA in both palettes: 4.5:1 for text, 3:1 for edges, icons and
+the focus ring. `every_colour_pair_meets_wcag_aa` in `theme.rs` checks them, so a new colour or
+pairing goes in that test too. For release 0.1.0, `faint` (light), `json_number` (light) and the
+second dark match shade were darkened or lightened by the smallest step that passes, and
+`field_bottom` was added.
 
 ## Type
 
@@ -75,6 +83,48 @@ What Rune draws on this PC (Windows 11, checked by the test
 Every control can be reached with Tab and shows a 2-point accent focus ring. Sidebar rows,
 buttons and segments activate with Enter or Space. Search traps focus while open and returns it
 to where it was when it closes. A focused text box draws a 2-point accent line along its bottom edge.
+
+## Accessibility
+
+These rules were set in release 0.1.0 and are checked by `cargo test` (`src/a11y_tests.rs` and
+the contrast test in `theme.rs`) on every scene in `scenes.rs`. A new tool or scene is checked
+as soon as it is added to `scenes.rs`.
+
+- **Names.** Every control has a name that starts with its visible text. A button that acts on
+  one of several things says which: "Copy private key", "Save… public key", "Remove Hash",
+  "Copy parameter 2 (tag)". Use `ui::acting_on` and `ui::copy_button_for` for these. Icon-only
+  buttons are named by what they do. Images are described by what they show ("Decoded PNG
+  image, 64 × 64 pixels"), and hidden secrets never appear in the accessibility tree.
+- **Focus order.** Tab visits every control once, in reading order (top to bottom, then left to
+  right), and scrolls each into view. A radio or tab group is one stop, entered on its selected
+  item. Shift+Tab visits the same stops backwards.
+- **Where focus goes.** Opening a page moves focus to the first control at its top, and the
+  page's main region carries the page's name, so Narrator says where you are. With the keyboard
+  the focus ring shows; with a click it doesn't. Closing a dialog or search returns focus to
+  what opened it. In a text box, Tab moves on rather than typing a tab.
+- **Announcements.** Results that appear without focus moving ("Hashes ready", "Copied
+  private key", "1 changed · 2 added") are polite; errors (a wrong `.pfx` password) are
+  assertive. A row that announces needs a role (`status`, or `alert` for errors): a role-less
+  row is left out of the tree and is never read.
+- **Contrast.** Text meets 4.5:1 and edges, icons and the focus ring 3:1 against every surface
+  they sit on, in both palettes (see [Colour](#colour)). Text boxes have a darker bottom edge,
+  `field_bottom`, drawn with `ui::input_edge`, so their shape meets 3:1 even where the outline
+  is light.
+- **Scaling.** At 200% display scale, in the default window and in the smallest (640 × 480),
+  no text is cut off or overlaps: long values wrap. The only shortened text is Home's favourite
+  card descriptions, which are shown in full on the tool's page and in the Tools list.
+
+## Known accessibility gaps
+
+Windows settings the app does not follow in 0.1.0, with their effect. None stops a keyboard or
+Narrator user from completing a tool's main task.
+
+- **Contrast themes** (Settings > Accessibility > Contrast themes): the app keeps its own light
+  or dark colours, which meet AA contrast. Rune reports the theme (`Cx::system_contrast`), so a
+  later version can follow it.
+- **Text size** (Settings > Accessibility > Text size): the app's text stays the same size.
+  Display scale (Settings > System > Display > Scale) is followed. Rune reports the setting
+  (`Cx::system_text_scale`).
 
 ## States, as built for Base64
 

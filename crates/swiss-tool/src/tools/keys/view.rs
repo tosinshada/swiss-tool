@@ -276,20 +276,22 @@ fn public_card(k: &Keys, made: &Made, now: i64, t: &Theme) -> El {
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .child(ui::primary_button(
-            "keys-public-copy",
+        .child(ui::acting_on(
+            ui::primary_button(
+                "keys-public-copy",
+                if copied { "Copied" } else { "Copy" },
+                None,
+                true,
+                super::copy_public,
+                t,
+            ),
             if copied { "Copied" } else { "Copy" },
-            None,
-            true,
-            super::copy_public,
-            t,
+            "public key",
         ))
-        .child(ui::button(
-            "keys-public-save",
+        .child(ui::acting_on(
+            ui::button("keys-public-save", "Save…", true, super::save_public, t),
             "Save…",
-            true,
-            super::save_public,
-            t,
+            "public key",
         ));
     let public = made.public.trim_end().to_owned();
     let spans = pem_spans(&public, t);

@@ -117,20 +117,30 @@ fn pane_card(c: &Compare, which: Which, narrow: bool, t: &Theme) -> El {
             "Paste, type or drop the changed text",
         ),
     };
+    // Both sides have Paste and Open…, so each names its side: "Paste original text".
+    let item = label.to_lowercase();
     let actions = vec![
-        ui::button(
-            paste_key,
+        ui::acting_on(
+            ui::button(
+                paste_key,
+                "Paste",
+                true,
+                move |_: &mut State, tx: &mut Tx| super::paste(which, tx),
+                t,
+            ),
             "Paste",
-            true,
-            move |_: &mut State, tx: &mut Tx| super::paste(which, tx),
-            t,
+            &item,
         ),
-        ui::button(
-            open_key,
+        ui::acting_on(
+            ui::button(
+                open_key,
+                "Open…",
+                true,
+                move |_: &mut State, tx: &mut Tx| super::choose_file(which, tx),
+                t,
+            ),
             "Open…",
-            true,
-            move |_: &mut State, tx: &mut Tx| super::choose_file(which, tx),
-            t,
+            &item,
         ),
     ];
     let editor = ui::code_input(
@@ -196,6 +206,8 @@ fn summary_line(summary: String, t: &Theme) -> El {
     let caption = |line: String, color| text(line).font(ty::CAPTION).color(color);
     let mut line = row()
         .key("compare-summary")
+        // A role keeps the row, and so its live region, in the accessibility tree.
+        .role("status")
         .items_center()
         .live_region(rune::LiveRegion::Polite);
     for (i, part) in parts.iter().enumerate() {

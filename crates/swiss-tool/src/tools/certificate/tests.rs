@@ -341,8 +341,17 @@ fn the_right_password_opens_current_and_legacy_files() {
 fn a_wrong_password_keeps_the_dialog_open() {
     let mut rt = open_locked("current-test.pfx");
     typed(&mut rt, "nope");
+    rt.take_announcements();
     click(&mut rt, "cert-password-open");
     settle(&mut rt);
+    // Said at once, interrupting, because it stops the task.
+    let said = rt.take_announcements();
+    assert!(
+        said.iter()
+            .any(|(m, r)| m == "That password didn't open the file."
+                && matches!(r, rune::LiveRegion::Assertive)),
+        "{said:?}"
+    );
     assert!(rt.state.certificate.locked.is_some());
     assert!(rt.state.certificate.file.is_none());
     assert!(tree(&rt).contains("That password didn't open the file."));

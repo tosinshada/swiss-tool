@@ -276,7 +276,7 @@ fn reveal_and_hide_put_the_private_key_in_the_tree_only_while_shown() {
     assert!(hidden(&rt));
     click(&mut rt, "keys-private-reveal");
     assert!(!hidden(&rt), "shown once revealed");
-    assert!(tree(&rt).contains("\"name\":\"Hide\""));
+    assert!(tree(&rt).contains("\"name\":\"Hide private key\""));
     click(&mut rt, "keys-private-reveal");
     assert!(hidden(&rt), "hidden again");
 }
@@ -318,7 +318,7 @@ fn copy_puts_the_hidden_key_on_the_clipboard_as_a_secret() {
         rt.state.keys.secret_copy.as_ref().map(SecretCopy::state),
         Some(SecretState::Holding)
     );
-    assert!(tree(&rt).contains("\"name\":\"Copied\""));
+    assert!(tree(&rt).contains("\"name\":\"Copied private key\""));
     let said = rt.take_announcements();
     assert!(
         said.iter()
@@ -421,7 +421,7 @@ fn the_revealed_scene_shows_the_private_key() {
     let rt = scene("keys-revealed");
     let tree = tree(&rt);
     assert!(tree.contains("BEGIN PRIVATE KEY"));
-    assert!(tree.contains("\"name\":\"Hide\""));
+    assert!(tree.contains("\"name\":\"Hide private key\""));
     assert!(tree.contains("EC P-256 · made just now"));
 }
 

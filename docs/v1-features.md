@@ -148,6 +148,50 @@ This phase settles how the app looks and works before any tool is built. The scr
 5. **Remaining tools (done, 18 December 2026):** the other 11, then smart paste. All 16 tools now open their own working page. You approved the rendered screens against the canvas, with the gaps listed in [UI rules](ui-rules.md), and checked them by hand in the real app: smart paste with a token, a certificate and a screenshot, opening each suggestion; hashing and cancelling a file over 1 GB; a copied password left out of Windows clipboard history (`Win+V`) and cleared after the chosen time; Date and timestamp starting in this PC's time zone; and two files dropped into Text compare. All passed.
 6. **Release:** accessibility pass, icon, and a portable Windows build.
 
+## Releasing
+
+**What a release is.** One zip, `SwissTool-<version>-windows-x64.zip`, holding a folder
+`SwissTool-<version>` with `SwissTool.exe`, `README.txt`, `THIRD-PARTY-NOTICES.txt` and
+`SwissTool-signing.cer`, and a `SHA256SUMS.txt` published beside it. The app runs from the
+unzipped folder with nothing to install: the C runtime is linked in (`.cargo/config.toml`). It
+writes nothing beside itself. Settings stay in `%APPDATA%\SwissTool`, so deleting the folder and
+that one removes everything. It runs on 64-bit Windows 11.
+
+**Building one.** Commit everything, then run:
+
+```powershell
+pwsh scripts/build-release.ps1
+```
+
+It checks the tree is clean, runs `cargo fmt --check`, clippy and every test, builds, checks the
+`.exe` loads only Windows' own DLLs, stages the folder (filling the README's version and
+certificate details and generating the notices with `scripts/make-notices.ps1`), signs and
+checks the signature, zips with a fixed order and the commit's timestamps,
+unzips the result and opens the app from it for a few seconds, with its settings in a temporary
+folder, then writes `SHA256SUMS.txt`. It stops at the first failure and leaves no zip. `-AllowDirty` and `-NoTimestamp` make a trial build with no
+`SHA256SUMS.txt`. The output is in `target/release/`; posting it, for example to GitHub, is
+done by hand.
+
+It needs Rust, the Windows SDK (`signtool`), the Visual Studio C++ tools (`dumpbin`) and
+`cargo-about` (`cargo install --locked cargo-about`). The notices are made fresh for each
+release from `Cargo.lock`, and a library under a licence not listed in `release/about.toml`
+stops the build.
+
+**The signature and its limits.** `SwissTool.exe` is signed with a self-signed certificate,
+`CN=Swiss Tool`, made once by `scripts/new-signing-cert.ps1` in `Cert:\CurrentUser\My` with a
+non-exportable key. Only its public part (`release/SwissTool-signing.cer`) and its thumbprint
+(`release/signing.json`) are in the repository. Signing is timestamped, so a release stays
+valid after the certificate expires in five years. The signature proves the file is unchanged
+since it was signed; it does not prove who signed it, because Windows does not trust a
+self-signed certificate. So SmartScreen warns the first time the app is opened ("More info",
+then "Run anyway"), and the README shows how to check the checksum and the certificate's
+thumbprint instead. A certificate bought from a certificate authority would remove the warning
+over time; that is not planned. The key exists only on the PC that made it, so a release can
+only be signed there; a new PC means a new certificate, and its thumbprint changes.
+
+**Known accessibility gaps** are listed in [UI rules](ui-rules.md#known-accessibility-gaps) and
+in the README.
+
 ## Risks and prerequisites
 
 - **Rune builds and renders headlessly on this PC**, using Rust 1.99.1 and the Visual Studio C++ tools. Scripted clicks work too.

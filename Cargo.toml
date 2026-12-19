@@ -44,6 +44,10 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 yaml-rust2 = { version = "0.13.2", default-features = false }
 htmlize = { version = "1.1.0", features = ["unescape"] }
 
+# Release (step 6): the icon and version details compiled into SwissTool.exe. Build-time only.
+winresource = { version = "0.1.34", default-features = false }
+rune-svg = { git = "https://github.com/anomalyco/rune", rev = "24865d7eb2e6c1168c1eeab3ee1dbe8d1cfbaa7a" }
+
 # Certificates and QR codes.
 x509-parser = "0.18.1"
 p12-keystore = "0.4.3"

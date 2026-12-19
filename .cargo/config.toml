@@ -1,0 +1,5 @@
+# Link the C runtime into the executable, so SwissTool.exe runs on a PC without the
+# Visual C++ runtime installed. Applied to every build so debug and release behave alike.
+# scripts/build-release.ps1 checks the result with dumpbin.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

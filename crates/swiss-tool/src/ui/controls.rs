@@ -151,7 +151,8 @@ pub fn json_view(key: &str, value: &Value, note: impl Fn(&str) -> Option<Note>, 
             .spans(spans)
             .grow(1.0)
             .min_w(0.0)
-            .truncate();
+            // A long value wraps rather than being cut, even in the smallest window at 200%.
+            .wrap_anywhere();
         let mut r = row()
             .key(format!("{key}-line-{i}"))
             .w_full()
@@ -308,31 +309,24 @@ pub fn secret_card(c: SecretCard<'_>, t: &Theme) -> El {
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .child(ui::button(
-            format!("{key}-reveal"),
-            if c.revealed.is_some() {
+        .children({
+            // Each button says what it acts on, such as "Copy private key".
+            let item = c.heading.to_lowercase();
+            let reveal = if c.revealed.is_some() {
                 "Hide"
             } else {
                 "Reveal"
-            },
-            true,
-            c.on_toggle,
-            t,
-        ))
-        .child(ui::button(
-            format!("{key}-copy"),
-            if c.copied { "Copied" } else { "Copy" },
-            true,
-            c.on_copy,
-            t,
-        ))
-        .child(ui::button(
-            format!("{key}-save"),
-            "Save…",
-            true,
-            c.on_save,
-            t,
-        ));
+            };
+            let copy = if c.copied { "Copied" } else { "Copy" };
+            [
+                (format!("{key}-reveal"), reveal, c.on_toggle),
+                (format!("{key}-copy"), copy, c.on_copy),
+                (format!("{key}-save"), "Save…", c.on_save),
+            ]
+            .map(|(k, visible, on_press)| {
+                ui::acting_on(ui::button(k, visible, true, on_press, t), visible, &item)
+            })
+        });
     let body = match c.revealed {
         Some(secret) => col()
             .key(format!("{key}-text"))

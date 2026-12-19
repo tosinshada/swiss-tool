@@ -45,10 +45,11 @@ pub fn page(s: &State, tool: &'static Tool, t: &Theme) -> El {
     page
 }
 
-fn copy(u: &Uuid, key: String, value: String, t: &Theme) -> El {
+fn copy(u: &Uuid, key: String, item: &str, value: String, t: &Theme) -> El {
     let press_key = key.clone();
-    ui::copy_button(
+    ui::copy_button_for(
         key.clone(),
+        item,
         u.copied.is(&key),
         true,
         move |s: &mut State, tx: &mut Tx| super::copy_value(s, tx, &press_key, value.clone()),
@@ -179,7 +180,13 @@ fn list_card(u: &Uuid, t: &Theme) -> El {
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .child(copy(u, format!("{key}-copy"), id.clone(), t));
+                .child(copy(
+                    u,
+                    format!("{key}-copy"),
+                    &format!("ID {}", i + 1),
+                    id.clone(),
+                    t,
+                ));
             if i + 1 < count {
                 line = line.border_sides([0.0, 0.0, 1.0, 0.0], t.w.card_border);
             }
@@ -281,7 +288,7 @@ fn inspect_card(s: &State, t: &Theme) -> El {
             let actions = if muted {
                 vec![]
             } else {
-                vec![copy(u, format!("{key}-copy"), value.clone(), t)]
+                vec![copy(u, format!("{key}-copy"), label, value.clone(), t)]
             };
             ui::result_row(r, actions, i + 1 == count, t)
         })

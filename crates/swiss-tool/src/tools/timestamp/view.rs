@@ -153,8 +153,9 @@ fn results_card(s: &State, t: &Theme) -> El {
             let copy_key = format!("{key}-copy");
             let press_key = copy_key.clone();
             let value_owned = value.to_owned();
-            let copy = ui::copy_button(
+            let copy = ui::copy_button_for(
                 copy_key.clone(),
+                label,
                 ts.copied.is(&copy_key),
                 true,
                 move |s: &mut State, tx: &mut Tx| {

@@ -137,6 +137,10 @@ fn input_card(b: &Base64, t: &Theme) -> El {
         InputMode::Text => {
             let editor = CodeEditor::new(&b.input)
                 .key("base64-input")
+                // Tab moves on, so the keyboard is never trapped in the input.
+                .indent_with_tab(false)
+                // Tabbing in scrolls the caret into view, even in a box taller than the window.
+                .reveal_caret_on_focus(true)
                 .label(if b.direction == Direction::Encode {
                     "Text to encode"
                 } else {
@@ -155,12 +159,7 @@ fn input_card(b: &Base64, t: &Theme) -> El {
                 .build(&t.k)
                 .w_full()
                 .h_full();
-            let f = ui::field(t).child(editor);
-            if b.input.focused {
-                f.border_sides([1.0, 1.0, 2.0, 1.0], w.accent)
-            } else {
-                f
-            }
+            ui::input_edge(ui::field(t).child(editor), b.input.focused, t)
         }
         InputMode::File => file_box(b, t),
     };
@@ -363,11 +362,17 @@ fn result_box(b: &Base64, done: &Done, image_failed: bool, t: &Theme) -> El {
             }
             ui::field(t).child(view.build(&t.k).w_full().h_full())
         }
-        (Kind::Decoded(Content::Image(_)), None) if !image_failed => match &b.image {
+        (Kind::Decoded(Content::Image(format)), None) if !image_failed => match &b.image {
             Some(image) => ui::field(t).padding(8.0).child(
                 el().key("base64-image")
                     .role("img")
-                    .label("Decoded image")
+                    // Described by what it is, for screen readers: "Decoded PNG image, 64 × 64 pixels".
+                    .label(match image.size() {
+                        Some([width, height]) => {
+                            format!("Decoded {} image, {width} × {height} pixels", format.name())
+                        }
+                        None => format!("Decoded {} image", format.name()),
+                    })
                     .w_full()
                     .h_full()
                     .pixels_fit(image.pixels(), SurfaceFit::Fit),

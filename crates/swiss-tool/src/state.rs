@@ -29,6 +29,7 @@ use crate::tools::regex::RegexTester;
 use crate::tools::timestamp::Timestamp;
 use crate::tools::url::Url;
 use crate::tools::uuid::Uuid;
+use crate::view::PAGE;
 
 /// The default sidebar width, and the range it can be dragged to.
 pub const SIDEBAR_WIDTH: f32 = 248.0;
@@ -183,9 +184,12 @@ impl State {
         self.history_cleared = false;
     }
 
-    /// [`Self::go_at`] with the time the handler runs.
+    /// [`Self::go_at`] with the time the handler runs. Focus moves to the first control at the
+    /// top of the new page, whether it was opened from the sidebar, search or a card; its ring
+    /// shows when a key opened the page.
     pub fn go(&mut self, page: Page, tx: &mut Tx) {
         self.go_at(page, tx.unix_ms().div_euclid(1000));
+        tx.focus_next_in(PAGE, tx.by_keys());
     }
 
     /// Opens `tool` with content already in it, as smart paste does: the tool takes the content
@@ -195,9 +199,10 @@ impl State {
         self.go_at(Page::Tool(tool), now);
     }
 
-    /// [`Self::open_with_at`] with the time the handler runs.
+    /// [`Self::open_with_at`] with the time the handler runs, focus moving as [`Self::go`] moves it.
     pub fn open_with(&mut self, tool: &'static Tool, handoff: Handoff, tx: &mut Tx) {
         self.open_with_at(tool, handoff, tx.unix_ms().div_euclid(1000));
+        tx.focus_next_in(PAGE, tx.by_keys());
     }
 
     /// Hands content to the tool's own state.

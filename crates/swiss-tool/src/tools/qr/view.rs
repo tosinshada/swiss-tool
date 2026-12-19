@@ -137,6 +137,8 @@ fn make(q: &Qr, stacked: bool, t: &Theme, overlays: &mut Vec<El>) -> El {
         .highlight_active_line(false)
         .highlight_matching_brackets(false)
         .indent_with_tab(false)
+        // Tabbing in scrolls the caret into view, even in a box taller than the window.
+        .reveal_caret_on_focus(true)
         .wrap_anywhere(true)
         .plain()
         .padding(12.0, 10.0)
@@ -154,9 +156,7 @@ fn make(q: &Qr, stacked: bool, t: &Theme, overlays: &mut Vec<El>) -> El {
         .border(1.0, w.field_border)
         .clip_rounded(4.0)
         .child(editor);
-    if q.content.focused {
-        field = field.border_sides([1.0, 1.0, 2.0, 1.0], w.accent);
-    }
+    field = ui::input_edge(field, q.content.focused, t);
 
     let mut content = card("qr-content-card", "Content", t)
         .child(ui::heading("Content", t))

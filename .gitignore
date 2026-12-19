@@ -1,1 +1,10 @@
 /target
+
+# Private keys never belong in the repository. The signing key stays non-exportable in the
+# Windows certificate store; only release/SwissTool-signing.cer and release/signing.json are public.
+*.pfx
+*.p12
+*.pvk
+*.key
+# Test keys made by scripts for the tools' tests are not secrets.
+!crates/swiss-core/tests/fixtures/**

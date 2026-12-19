@@ -229,6 +229,8 @@ fn token_card(j: &Jwt, t: &Theme) -> El {
         .key("jwt-input")
         // Tab moves on: the token is never indented.
         .indent_with_tab(false)
+        // Tabbing in scrolls the caret into view, even in a box taller than the window.
+        .reveal_caret_on_focus(true)
         .label("Token")
         .placeholder("Paste a token to decode it")
         .line_numbers(false)
@@ -254,11 +256,11 @@ fn token_card(j: &Jwt, t: &Theme) -> El {
         .radius(4.0)
         .clip_rounded(4.0)
         .child(editor);
-    if invalid {
-        field = field.border_sides([1.0, 1.0, 2.0, 1.0], w.bad);
-    } else if j.input.focused {
-        field = field.border_sides([1.0, 1.0, 2.0, 1.0], w.accent);
-    }
+    field = if invalid {
+        field.border_sides([1.0, 1.0, 2.0, 1.0], w.bad)
+    } else {
+        ui::input_edge(field, j.input.focused, t)
+    };
     let mut card = card("jwt-token-card", "Encoded token", t)
         .child(card_header(
             "Encoded token",
@@ -468,11 +470,7 @@ fn key_dialog(j: &Jwt, t: &Theme, main_width: f32) -> El {
                 .border(1.0, w.field_border)
                 .radius(4.0)
                 .child(field);
-            let input = if j.secret.focused {
-                input.border_sides([1.0, 1.0, 2.0, 1.0], w.accent)
-            } else {
-                input
-            };
+            let input = ui::input_edge(input, j.secret.focused, t);
             body = body
                 .child(
                     row()
@@ -518,6 +516,8 @@ fn key_dialog(j: &Jwt, t: &Theme, main_width: f32) -> El {
                 .key("jwt-public")
                 // Tab moves on: the token is never indented.
                 .indent_with_tab(false)
+                // Tabbing in scrolls the caret into view, even in a box taller than the window.
+                .reveal_caret_on_focus(true)
                 .label("Public key")
                 .placeholder("Paste a PEM public key or certificate, a JWK or a JWK Set")
                 .line_numbers(false)
@@ -532,16 +532,17 @@ fn key_dialog(j: &Jwt, t: &Theme, main_width: f32) -> El {
                 .build(&t.k)
                 .w_full()
                 .h_full();
-            body = body.child(
+            body = body.child(ui::input_edge(
                 col()
                     .w_full()
                     .h(180.0)
                     .fill(w.field)
-                    .border(1.0, w.field_border)
                     .radius(4.0)
                     .clip_rounded(4.0)
                     .child(editor),
-            );
+                j.public.focused,
+                t,
+            ));
         }
     }
     if let Some(problem) = j.key_problem() {

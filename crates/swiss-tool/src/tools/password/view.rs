@@ -239,8 +239,9 @@ fn list_card(s: &State, t: &Theme) -> El {
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .child(ui::copy_button(
+                .child(ui::copy_button_for(
                     key.clone(),
+                    &format!("password {}", i + 1),
                     p.copied.is(&key),
                     true,
                     super::copy_one(i),

@@ -61,7 +61,6 @@ fn favourite_row(tool: &'static Tool, last: bool, t: &Theme) -> El {
             .focusable(true)
             .press_on_return()
             .focus_ring(2.0, 0.0, w.accent)
-            .label(tool.name)
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.go(Page::Tool(tool), tx))
             .child(text(tool.name).font(ty::NAV).color(w.text).truncate())
             .child(
@@ -71,11 +70,15 @@ fn favourite_row(tool: &'static Tool, last: bool, t: &Theme) -> El {
                     .truncate(),
             ),
     )
-    .child(ui::button(
-        format!("remove-favourite-{}", tool.id),
+    .child(ui::acting_on(
+        ui::button(
+            format!("remove-favourite-{}", tool.id),
+            "Remove",
+            true,
+            move |s: &mut State| s.toggle_favourite(tool),
+            t,
+        ),
         "Remove",
-        true,
-        move |s: &mut State| s.toggle_favourite(tool),
-        t,
+        tool.name,
     ))
 }

@@ -100,6 +100,30 @@ pub fn copy_button<M>(
     ui::button(key, label, enabled, on_press, t)
 }
 
+/// Names a button after what it acts on, such as "Copy SHA-256" for a button that reads Copy, so
+/// screen readers can tell same-looking buttons apart. The name starts with the visible text, as
+/// WCAG 2.5.3 asks, so speech users can still say what they see.
+pub fn acting_on(button: El, visible: &str, item: &str) -> El {
+    button.label(format!("{visible} {item}"))
+}
+
+/// A [`copy_button`] for one of several values on a page, named after the value it copies.
+pub fn copy_button_for<M>(
+    key: impl Into<String>,
+    item: &str,
+    copied: bool,
+    enabled: bool,
+    on_press: impl rune::IntoPressHandler<M>,
+    t: &Theme,
+) -> El {
+    let visible = if copied { "Copied" } else { "Copy" };
+    acting_on(
+        copy_button(key, copied, enabled, on_press, t),
+        visible,
+        item,
+    )
+}
+
 /// The primary Copy button of an output card.
 pub fn primary_copy_button<M>(
     key: impl Into<String>,
@@ -151,6 +175,16 @@ pub fn field(t: &Theme) -> El {
         .border(1.0, t.w.field_border)
         .radius(4.0)
         .clip_rounded(4.0)
+}
+
+/// A text box's edge (WCAG 1.4.11): the faint outline darkens to a `field_bottom` line along
+/// the bottom, as Windows 11 draws text boxes, and the 2-point accent line replaces it on focus.
+pub fn input_edge(boxed: El, focused: bool, t: &Theme) -> El {
+    if focused {
+        boxed.border_sides([1.0, 1.0, 2.0, 1.0], t.w.accent)
+    } else {
+        boxed.border_gradient(1.0, t.w.field_border, t.w.field_bottom)
+    }
 }
 
 /// [`field`] sized to its content rather than filling the card.
@@ -302,6 +336,11 @@ pub fn code_input(
         .line_numbers(false)
         .highlight_active_line(false)
         .highlight_matching_brackets(false)
+        // Tab and Shift+Tab move focus on, as in any Windows text box, so the keyboard is never
+        // trapped in an input (WCAG 2.1.2). Pasted tabs are kept.
+        .indent_with_tab(false)
+        // Tabbing in scrolls the caret into view, even in a box taller than the window.
+        .reveal_caret_on_focus(true)
         .plain()
         .padding(12.0, 10.0)
         .style(ty::MONO)
@@ -320,12 +359,7 @@ pub fn code_input(
         .build(&t.k)
         .w_full()
         .h_full();
-    let f = field(t).child(editor);
-    if c.edit.focused {
-        f.border_sides([1.0, 1.0, 2.0, 1.0], t.w.accent)
-    } else {
-        f
-    }
+    input_edge(field(t).child(editor), c.edit.focused, t)
 }
 
 /// Read-only monospace text in a field, highlighted as `language` when given.
@@ -425,6 +459,9 @@ pub fn line_input(c: LineInput<'_>, t: &Theme) -> El {
         .color(w.text)
         .grow(1.0)
         .min_w(0.0)
+        // Fills the box's height, so a click anywhere in the box reaches the input (at least
+        // 24 points tall, WCAG 2.5.8).
+        .py(5.0)
         .on_edit(move |s: &mut State| on_edit(s))
         .on_input_change(move |s: &mut State, tx: &mut Tx| on_change(s, tx));
     if c.edit.is_secure() {
@@ -442,10 +479,11 @@ pub fn line_input(c: LineInput<'_>, t: &Theme) -> El {
         .border(1.0, if c.invalid { w.bad } else { w.field_border })
         .radius(4.0)
         .child(input);
-    if c.edit.focused {
-        boxed.border_sides([1.0, 1.0, 2.0, 1.0], w.accent)
-    } else {
+    // A bad value keeps its `bad` outline until the box takes focus.
+    if c.invalid && !c.edit.focused {
         boxed
+    } else {
+        input_edge(boxed, c.edit.focused, t)
     }
 }
 

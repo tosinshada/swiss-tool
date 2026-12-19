@@ -117,9 +117,16 @@ fn an_opened_file_hashes_like_its_text() {
     let mut rt = tool_page("hash", |_| {});
     click(&mut rt, "hash-input-mode-file");
     click(&mut rt, "hash-open");
+    rt.take_announcements();
     rt.resolve_file_dialog(Some(path)).unwrap();
     wait_for(&mut rt, |s| s.hash.file_results.is_some());
     rt.frame(0.1);
+    let said = rt.take_announcements();
+    assert!(
+        said.iter()
+            .any(|(m, r)| m == "Hashes ready" && matches!(r, rune::LiveRegion::Polite)),
+        "a finished file is announced: {said:?}"
+    );
     assert_eq!(value(&rt, "sha-256"), ABC_SHA256);
     assert_eq!(shown(&rt, "hash-file-name"), "abc.txt");
     assert_eq!(shown(&rt, "hash-file-size"), "3 bytes");

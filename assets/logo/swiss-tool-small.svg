@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Swiss Tool">
+  <!-- The logo for 16 to 24 pixels: the same mark, slightly larger, with thicker strokes,
+       lighter blades and a bigger pivot hole, so it stays legible on a small grid. -->
+  <rect width="64" height="64" rx="12" fill="#005fb8"/>
+  <g transform="translate(32 32) scale(1.12) translate(-32 -32)">
+    <g fill="none" stroke-width="9" stroke-linecap="round">
+      <path d="M22 42V18" stroke="#a9cbec"/>
+      <path d="M22 42 38.97 25.03" stroke="#dbe9f7"/>
+      <path d="M22 42H46" stroke="#ffffff"/>
+    </g>
+    <circle cx="22" cy="42" r="8.5" fill="#ffffff"/>
+    <circle cx="22" cy="42" r="3.5" fill="#005fb8"/>
+  </g>
+</svg>

@@ -14,6 +14,9 @@ use crate::ui;
 /// Below this window width the sidebar hides behind a "Show navigation" button.
 pub const NARROW: f32 = 800.0;
 
+/// The key of the page's `main` landmark. When a page opens, focus moves to its first control.
+pub const PAGE: &str = "page";
+
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let dark = s.theme.is_dark(cx.system_dark());
     let t = Theme::new(dark);
@@ -26,7 +29,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let mut overlays = Vec::new();
 
     let (content, scroll) = page(s, &t, cx, main_width, &mut overlays);
-    let main = main_panel(content, scroll, &t);
+    let main = main_panel(page_name(s.page), content, scroll, &t);
 
     let body = if narrow {
         narrow_layout(s, main, &t)
@@ -108,8 +111,19 @@ fn page(
     }
 }
 
+/// What the page is called, for its landmark: a screen reader says it as focus enters the page.
+fn page_name(page: Page) -> &'static str {
+    match page {
+        Page::Home => "Home",
+        Page::Favourites => "Favourites",
+        Page::Recent => "Recent",
+        Page::Settings => "Settings",
+        Page::Tool(tool) => tool.name,
+    }
+}
+
 /// The raised area the page sits on, inset from the window's top with a rounded corner.
-fn main_panel(content: El, scroll: bool, t: &Theme) -> El {
+fn main_panel(name: &str, content: El, scroll: bool, t: &Theme) -> El {
     let w = &t.w;
     let inner = col()
         .key("page-content")
@@ -136,8 +150,9 @@ fn main_panel(content: El, scroll: bool, t: &Theme) -> El {
         .fill(w.win)
         .child(
             col()
-                .key("page")
+                .key(PAGE)
                 .role("main")
+                .label(name.to_owned())
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)

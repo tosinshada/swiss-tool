@@ -64,7 +64,6 @@ pub fn tool_list_row(
         .focusable(true)
         .press_on_return()
         .focus_ring(2.0, 0.0, w.accent)
-        .label(tool.name)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| s.go(crate::state::Page::Tool(tool), tx))
         .child(
             text(tool.name)

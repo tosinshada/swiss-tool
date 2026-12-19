@@ -2,6 +2,15 @@
 # canvas. Runs headlessly: no window opens and the user's settings file is never read.
 #
 #   pwsh scripts/render-scenes.ps1
+#   pwsh scripts/render-scenes.ps1 -Scale 1.5
+#   pwsh scripts/render-scenes.ps1 -Scale 2
+#
+# With -Scale, renders the display-scaling set instead (Home, Settings, search, one scene of
+# each tool page and every dialog, as `SCALE_SCENES` in a11y_tests.rs lists them) at that
+# Windows display scale into target/snaps/scale-<n>/, in light. At scale 2 it also renders
+# them in the smallest window, 640 x 480.
+
+param([double]$Scale = 1)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -76,6 +85,31 @@ $scenes = [ordered]@{
     'home-paste-token'   = '1040x720'
     'home-paste-none'    = '1040x720'
     'regex-lookaround-error' = '1040x720'
+}
+
+if ($Scale -ne 1) {
+    $scaleScenes = 'home-filled', 'settings', 'search-open', 'base64-encode', 'jwt-verified',
+        'jwt-key-dialog', 'cert-chain', 'cert-password', 'keys-rsa', 'qr-make', 'url-parts',
+        'html-encode', 'hash-hmac-match', 'password-default', 'json-format', 'yaml-to-json',
+        'timestamp-seconds', 'number-base', 'uuid-generate', 'regex-groups',
+        'compare-side-by-side'
+    $sizes = @('1040x720')
+    if ($Scale -ge 2) { $sizes += '640x480' }
+    $dir = Join-Path $out "scale-$Scale"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $count = 0
+    foreach ($scene in $scaleScenes) {
+        foreach ($size in $sizes) {
+            $file = Join-Path $dir "$scene-$size.png"
+            & $exe --snap $file --scene $scene --theme light --size $size --scale $Scale 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $file)) {
+                Write-Error "Rendering $scene at $size, scale $Scale failed"
+            }
+            $count++
+        }
+    }
+    Write-Host "Rendered $count images into $dir"
+    exit 0
 }
 
 $count = 0

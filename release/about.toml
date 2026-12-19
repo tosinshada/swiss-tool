@@ -1,0 +1,25 @@
+# cargo-about settings for THIRD-PARTY-NOTICES.txt, which build-release.ps1 generates fresh for
+# each release from Cargo.lock. A library under a licence not listed here stops the build, so a
+# new licence is read and accepted on purpose, never picked up silently.
+
+# Licences the release accepts. Where a library offers a choice, the first one listed is used.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    # The fonts Rune bundles (Inter and its fallbacks).
+    "OFL-1.1",
+]
+
+# Only what is built into the Windows executable.
+targets = ["x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Crates that are never published are skipped: this workspace's own (the app itself) and
+# Rune's internal ones, which make-notices.ps1 covers in its Rune section under Rune's licence.
+private = { ignore = true }

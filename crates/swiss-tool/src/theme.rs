@@ -82,6 +82,9 @@ pub struct Workbench {
     pub card_border: Color,
     pub field: Color,
     pub field_border: Color,
+    /// The line along a text box's bottom edge, where its outline darkens as in Windows 11, so
+    /// the box shows against its surface at 3:1 (WCAG 1.4.11). The focus line replaces it.
+    pub field_bottom: Color,
     /// Selected and hovered rows.
     pub sel: Color,
     /// The selected item in a chain or list of choices.
@@ -104,6 +107,8 @@ pub struct Workbench {
     pub json_string: Color,
     pub json_number: Color,
     pub json_punct: Color,
+    /// Regex matches: two alternating shades behind the matched text.
+    pub match_shades: [Color; 2],
     pub kbd: Color,
     pub scrim: Color,
     pub pop: Color,
@@ -122,6 +127,7 @@ impl Workbench {
                 card_border: c(0x383838),
                 field: c(0x1f1f1f),
                 field_border: c(0x3d3d3d),
+                field_bottom: c(0x7a7a7a),
                 sel: c(0x353535),
                 accent_soft: c(0x1f3442),
                 text: c(0xffffff),
@@ -141,6 +147,8 @@ impl Workbench {
                 json_string: c(0xce9178),
                 json_number: c(0xb5cea8),
                 json_punct: c(0xa0a0a0),
+                // Lighter than in the light theme: white text must stay at 4.5:1 over them.
+                match_shades: [c(0x60cdff).alpha(0.22), c(0x60cdff).alpha(0.32)],
                 kbd: c(0x3a3a3a),
                 scrim: Color::BLACK.alpha(0.45),
                 pop: c(0x2c2c2c),
@@ -155,11 +163,12 @@ impl Workbench {
                 card_border: c(0xe5e5e5),
                 field: c(0xfbfbfb),
                 field_border: c(0xd6d6d6),
+                field_bottom: c(0x8b8b8b),
                 sel: c(0xeaeaea),
                 accent_soft: c(0xe5eff9),
                 text: c(0x1b1b1b),
                 muted: c(0x5c5c5c),
-                faint: c(0x6e6e6e),
+                faint: c(0x696969),
                 accent: c(0x005fb8),
                 on_accent: c(0xffffff),
                 warn_bg: c(0xfff4ce),
@@ -172,8 +181,9 @@ impl Workbench {
                 bad_bg: c(0xfde7e9),
                 json_key: c(0x0451a5),
                 json_string: c(0xa31515),
-                json_number: c(0x098658),
+                json_number: c(0x088557),
                 json_punct: c(0x6e6e6e),
+                match_shades: [c(0x005fb8).alpha(0.22), c(0x005fb8).alpha(0.40)],
                 kbd: c(0xefefef),
                 scrim: Color::BLACK.alpha(0.22),
                 pop: c(0xffffff),
@@ -413,6 +423,155 @@ mod tests {
         assert!(!ThemeSetting::System.is_dark(false));
         assert!(!ThemeSetting::Light.is_dark(true));
         assert!(ThemeSetting::Dark.is_dark(false));
+    }
+
+    // Contrast (WCAG 2.2 AA, design decision 2 of the release): checked on the tokens, so it is
+    // exact and covers both palettes whatever the scenes happen to show.
+
+    /// Text needs 4.5:1 (1.4.3); edges, icons and focus indicators need 3:1 (1.4.11).
+    const TEXT: f32 = 4.5;
+    const EDGE: f32 = 3.0;
+
+    /// The WCAG contrast ratio. `Color` holds linear sRGB, so `luminance` is WCAG's relative
+    /// luminance.
+    fn ratio(a: Color, b: Color) -> f32 {
+        let (la, lb) = (a.luminance(), b.luminance());
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    /// A translucent colour over an opaque one, blended both in linear light and in gamma-encoded
+    /// sRGB, for the worse of the two: what is drawn depends on where it is composited.
+    fn over(top: Color, under: Color) -> [Color; 2] {
+        let linear = under.mix(Color { a: 1.0, ..top }, top.a);
+        let encode = |v: f32| {
+            if v <= 0.003_130_8 {
+                v * 12.92
+            } else {
+                1.055 * v.powf(1.0 / 2.4) - 0.055
+            }
+        };
+        let decode = |v: f32| {
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let m = |a: f32, b: f32| decode(encode(a) + (encode(b) - encode(a)) * top.a);
+        let gamma = Color {
+            r: m(under.r, top.r),
+            g: m(under.g, top.g),
+            b: m(under.b, top.b),
+            a: 1.0,
+        };
+        [linear, gamma]
+    }
+
+    /// Every pair the UI rules use, as (what, foreground, background, needed).
+    fn pairs(w: &Workbench) -> Vec<(String, Color, Color, f32)> {
+        let mut out = Vec::new();
+        let mut add =
+            |what: String, fg: Color, bg: Color, need: f32| out.push((what, fg, bg, need));
+        let surfaces = [
+            ("win", w.win),
+            ("layer", w.layer),
+            ("card", w.card),
+            ("field", w.field),
+            ("sel", w.sel),
+            ("accent_soft", w.accent_soft),
+            ("pop", w.pop),
+        ];
+        for (name, bg) in surfaces {
+            add(format!("text on {name}"), w.text, bg, TEXT);
+            add(format!("muted on {name}"), w.muted, bg, TEXT);
+            add(format!("faint on {name}"), w.faint, bg, TEXT);
+            add(format!("accent text on {name}"), w.accent, bg, TEXT);
+            add(format!("focus ring on {name}"), w.accent, bg, EDGE);
+        }
+        add("on_accent on accent".into(), w.on_accent, w.accent, TEXT);
+        add("text on kbd".into(), w.text, w.kbd, TEXT);
+
+        // Status boxes: their own colour for the title and icon, and text for the message.
+        for (name, fg, bg) in [
+            ("bad", w.bad, w.bad_bg),
+            ("ok", w.ok, w.ok_bg),
+            ("warn_icon", w.warn_icon, w.warn_bg),
+        ] {
+            add(format!("{name} icon on its box"), fg, bg, EDGE);
+            add(format!("text on {name}'s box"), w.text, bg, TEXT);
+            add(format!("muted on {name}'s box"), w.muted, bg, TEXT);
+        }
+        add("bad text on bad_bg".into(), w.bad, w.bad_bg, TEXT);
+        add("ok text on ok_bg".into(), w.ok, w.ok_bg, TEXT);
+        // "Matches SHA-256.", counts in the compare summary, and errors under fields.
+        for (name, bg) in [("card", w.card), ("layer", w.layer), ("field", w.field)] {
+            add(format!("ok text on {name}"), w.ok, bg, TEXT);
+            add(format!("bad text on {name}"), w.bad, bg, TEXT);
+            // A field with a bad value turns its border `bad`.
+            add(format!("bad field edge on {name}"), w.bad, bg, EDGE);
+        }
+
+        // Syntax colours in the editors.
+        for (name, fg) in [
+            ("json_key", w.json_key),
+            ("json_string", w.json_string),
+            ("json_number", w.json_number),
+            ("json_punct", w.json_punct),
+        ] {
+            add(format!("{name} on field"), fg, w.field, TEXT);
+            add(format!("{name} on card"), fg, w.card, TEXT);
+        }
+
+        // Regex matches: two accent shades under the text, in the field.
+        for (i, shade) in w.match_shades.into_iter().enumerate() {
+            for (j, bg) in over(shade, w.field).into_iter().enumerate() {
+                let blend = ["linear", "sRGB"][j];
+                add(
+                    format!("text on regex shade {} ({blend})", i + 1),
+                    w.text,
+                    bg,
+                    TEXT,
+                );
+            }
+        }
+
+        // A text box's bottom line must show against the surface it sits on and its own fill.
+        for (name, bg) in [("layer", w.layer), ("card", w.card), ("field", w.field)] {
+            add(format!("text box edge on {name}"), w.field_bottom, bg, EDGE);
+        }
+        out
+    }
+
+    fn contrast_failures(dark: bool) -> Vec<String> {
+        let palette = if dark { "dark" } else { "light" };
+        pairs(&Workbench::new(dark))
+            .into_iter()
+            .filter_map(|(what, fg, bg, need)| {
+                let r = ratio(fg, bg);
+                (r < need).then(|| format!("{palette}: {what} is {r:.2}:1, needs {need}:1"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_colour_pair_meets_wcag_aa() {
+        let failures: Vec<String> = [false, true]
+            .into_iter()
+            .flat_map(contrast_failures)
+            .collect();
+        assert!(
+            failures.is_empty(),
+            "{} pairs fall short:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    #[test]
+    fn the_ratio_matches_known_values() {
+        assert!((ratio(Color::BLACK, Color::WHITE) - 21.0).abs() < 0.01);
+        // #767676 on white is the classic 4.54:1.
+        assert!((ratio(Color::srgb(0x767676), Color::WHITE) - 4.54).abs() < 0.01);
     }
 
     #[test]

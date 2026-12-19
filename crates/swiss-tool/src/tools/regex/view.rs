@@ -149,7 +149,7 @@ fn highlights(r: &RegexTester, t: &Theme) -> Vec<TextHighlight> {
     let Outcome::Found(found) = &r.outcome else {
         return Vec::new();
     };
-    let shades = [t.w.accent.alpha(0.22), t.w.accent.alpha(0.40)];
+    let shades = t.w.match_shades;
     found
         .ranges
         .iter()
@@ -299,16 +299,8 @@ fn match_item(i: usize, m: &Match, chosen: bool, t: &Theme) -> El {
                 ),
         );
     }
-    let label = format!(
-        "Match {}: {}, line {}, column {}",
-        i + 1,
-        show(&m.text),
-        m.line,
-        m.column
-    );
     body.key(key)
         .role("button")
-        .label(label)
         .px(10.0)
         .py(8.0)
         .radius(6.0)

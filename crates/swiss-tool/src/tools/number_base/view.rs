@@ -106,8 +106,9 @@ fn fields_card(n: &NumberBase, t: &Theme) -> El {
             },
             t,
         );
-        let copy = ui::copy_button(
+        let copy = ui::copy_button_for(
             copy_key.clone(),
+            base.label(),
             n.copied.is(&copy_key),
             !n.fields[index(base)].text.is_empty() && error.is_none(),
             on_copy,

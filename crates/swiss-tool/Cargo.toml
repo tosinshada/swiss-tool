@@ -11,5 +11,12 @@ rune-kit.workspace = true
 swiss-core.workspace = true
 zeroize.workspace = true
 
+# Only for examples/make_icon.rs, which draws the .ico from the logo SVG.
+[dev-dependencies]
+rune-svg = { workspace = true, features = ["svg"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
 [lints]
 workspace = true
