@@ -9,10 +9,12 @@
 #   SHA256SUMS.txt                              the SHA-256 hash of each
 # It stops at the first failure, says which step failed, and leaves none of them behind.
 #
-# Published releases are built by .github/workflows/release.yml, which runs this script in two
-# phases, so that nothing that compiles or runs third-party code can reach the signing key:
+# Published releases are built by .github/workflows/release.yml, which runs this script in three
+# phases. Test and Build run side by side to save time. Package is separate so that nothing that
+# compiles or runs third-party code can reach the signing key:
 #
-#   -Phase Build    test and build, then stage the unsigned files. Needs no key.
+#   -Phase Test     check the format, the lints and every test.
+#   -Phase Build    build, then stage the unsigned files. Needs no key, and runs no tests.
 #   -Phase Package  sign the staged files and package them. Runs no cargo.
 #
 # Other switches:
@@ -24,12 +26,12 @@
 # A trial run still builds, signs and checks everything, but writes no SHA256SUMS.txt, so it
 # can't be mistaken for a release.
 #
-# Build needs Rust, the Visual Studio C++ tools (dumpbin) and cargo-about. Package needs the
-# Windows SDK (signtool), Inno Setup 6, and the signing certificate that
+# Test needs Rust. Build needs Rust, the Visual Studio C++ tools (dumpbin) and cargo-about. Package
+# needs the Windows SDK (signtool), Inno Setup 6, and the signing certificate that
 # scripts/new-signing-cert.ps1 creates.
 
 param(
-    [ValidateSet('All', 'Build', 'Package')]
+    [ValidateSet('All', 'Test', 'Build', 'Package')]
     [string]$Phase = 'All',
     [string]$Tag,
     [switch]$SkipAppCheck,
@@ -89,7 +91,8 @@ function Find-Iscc {
     )
     $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $found) { Fail 'Inno Setup 6 not found; install it (see docs/security-advisories.md)' }
-    $banner = & $found '/?' 2>&1 | Select-Object -First 1
+    # Only its standard output: the usage text goes to the other stream, and can arrive first.
+    $banner = & $found '/?' 2>$null | Select-Object -First 1
     if ("$banner" -notmatch '^Inno Setup 6 ') { Fail "Inno Setup 6 is needed, but $found says '$banner'" }
     $found
 }
@@ -173,6 +176,14 @@ function Assert-Signature([string]$signtool, $signing, [string]$file) {
     Write-Host "$name is signed by $($signature.SignerCertificate.Subject) ($($signing.Thumbprint)), status $($signature.Status), $stamped"
 }
 
+# 2. Format, lints and every test.
+function Invoke-Test {
+    Step '2. Format, lint and test'
+    Run 'cargo' @('fmt', '--all', '--check')
+    Run 'cargo' @('clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings')
+    Run 'cargo' @('test', '--workspace', '--locked')
+}
+
 function Invoke-Build {
     # 1. A clean, committed tree, and the version from Cargo.
     Step '1. Check the working tree, the version and the public certificate'
@@ -194,11 +205,7 @@ function Invoke-Build {
     $signing = Read-Signing
     Write-Host "Swiss Tool $version at $($head.Substring(0, 12))"
 
-    # 2. Format, lints and every test.
-    Step '2. Format, lint and test'
-    Run 'cargo' @('fmt', '--all', '--check')
-    Run 'cargo' @('clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings')
-    Run 'cargo' @('test', '--workspace', '--locked')
+    if ($Phase -eq 'All') { Invoke-Test }
 
     # 3. The release executable.
     Step '3. Build'
@@ -400,6 +407,7 @@ function Invoke-Package {
 
 try {
     Remove-Outputs
+    if ($Phase -eq 'Test') { Invoke-Test }
     if ($Phase -in 'All', 'Build') { Invoke-Build }
     if ($Phase -in 'All', 'Package') { Invoke-Package }
 } catch {
@@ -409,3 +417,6 @@ try {
     Write-Host 'No release files were produced.' -ForegroundColor Red
     exit 1
 }
+# signtool verify ends with 1 for a self-signed certificate. Without this, GitHub's shell takes that
+# leftover code as the script's own.
+exit 0

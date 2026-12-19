@@ -26,22 +26,28 @@ See `proposal.md` for why. What shapes the approach:
 
 ## Decisions
 
-### 1. Two jobs, so the key never meets third-party code
+### 1. Separate jobs, so the key never meets third-party code
 
 ```text
  push tag v0.1.0                      manual run (trial)
         |                                    |
-        v                                    v
-+---------------- job: build (no secrets) -----------------+
-| permissions: contents: read                              |
-| tag matches version -> fmt, clippy, test -> build        |
-| -> DLL check -> stage files -> upload unsigned folder    |
-+---------------------------+------------------------------+
-                            | version tags only
-                            v
-                 [ you approve: "release" ]
-                            |
-                            v
+        +-----------------+------------------+
+                          |
+          +---------------+----------------+
+          v                                v
++-- job: test (no secrets) --+  +-- job: build (no secrets) ---+
+| contents: read             |  | contents: read               |
+| fmt, clippy, every test    |  | tag matches version -> build |
+|                            |  | -> DLL check -> stage files  |
+|                            |  | -> upload unsigned folder    |
++-------------+--------------+  +--------------+---------------+
+              |                                |
+              +----------------+---------------+
+                               | both passed, version tags only
+                               v
+                  [ you approve: "release" ]
+                               |
+                               v
 +---------- job: release (environment: release) -----------+
 | permissions: contents, id-token, attestations: write     |
 | import key -> sign app -> zip -> installer (signed)      |
@@ -50,9 +56,11 @@ See `proposal.md` for why. What shapes the approach:
 +----------------------------------------------------------+
 ```
 
-Tests, build scripts and procedural macros from about 190 crates run in `build`, which has a read-only token and no secrets. `release` never runs `cargo`. It uses only this repository's scripts, the Windows SDK, Inno Setup and GitHub's own actions.
+Tests, build scripts and procedural macros from about 190 crates run in `test` and `build`, which have a read-only token and no secrets. `release` never runs `cargo`. It uses only this repository's scripts, the Windows SDK, Inno Setup and GitHub's own actions.
 
-A manual run (`workflow_dispatch`) runs only `build`, so the runner can be tried without a tag or a key. Both jobs use the label `windows-2025`, not `windows-latest`, so a runner change is deliberate. Every action is pinned to a full commit SHA, with its version in a comment.
+`test` and `build` run side by side because one after the other took 22 to 27 minutes, of which 6 to 8 were the tests. `release` needs both, so a failing test still stops the release. `cargo-about` is its makers' own build, downloaded from their GitHub release and checked against a SHA-256 hash in the workflow, because compiling it took about three minutes.
+
+A manual run (`workflow_dispatch`) runs only `test` and `build`, so the runner can be tried without a tag or a key. All jobs use the label `windows-2025`, not `windows-latest`, so a runner change is deliberate. Every action is pinned to a full commit SHA, with its version in a comment.
 
 **Alternative:** one job that does everything. Simpler, but any dependency's build script could read the key.
 
@@ -66,13 +74,14 @@ A manual run (`workflow_dispatch`) runs only `build`, so the runner can be tried
 
 **Alternatives:** keeping the current key and signing on this PC, which needs your PC for every release. Azure Artifact Signing, which is paid and open to individuals only in the US and Canada. SignPath Foundation, which is free but asks for a reputation the project does not have yet; it can replace this step later.
 
-### 3. One script, two phases
+### 3. One script, three phases
 
-`scripts/build-release.ps1` gains `-Phase Build`, `-Phase Package` and, by default, both:
+`scripts/build-release.ps1` gains `-Phase Test`, `-Phase Build`, `-Phase Package` and, by default, all of them in that order:
 
 | Phase | Steps | Needs |
 |---|---|---|
-| Build | 1 to 5: clean tree, public certificate matches `signing.json`, format, lint, tests, release build, DLL check, staging with the README and notices filled in | Rust, `dumpbin`, `cargo-about` |
+| Test | Format, lint and every test | Rust |
+| Build | Clean tree, public certificate matches `signing.json`, release build, DLL check, staging with the README and notices filled in | Rust, `dumpbin`, `cargo-about` |
 | Package | Sign and verify the app, zip, build and verify the installer, write `SHA256SUMS.txt` | The key, `signtool`, Inno Setup |
 
 `Build` also writes `release.json` beside the staged folder with the version, commit and commit time. `Package` reads it instead of calling `cargo`, and stops if its commit is not the one checked out. The check for the private key moves to `Package`.
@@ -135,7 +144,7 @@ No third-party action is used to create the release, because that job can write 
 - [An app that crashes only as a signed release build reaches the draft] → You install and open it from the draft before publishing, with the checks listed in `tasks.md`.
 - [The unsigned build passed between the jobs can be downloaded by signed-in GitHub users] → It holds nothing secret, is named `unsigned-build`, and is deleted after seven days.
 - [A runner update changes Inno Setup or the SDK] → The script checks for Inno Setup 6, and prints every tool version. If version 6 is removed from the image, the build stops with a clear message.
-- [The release build is slow on a four-core runner] → Accepted, since releases are rare. Nothing is cached between runs, because a cache filled by another run could reach a signed release. The time limit is 90 minutes, adjusted after the trial run.
+- [The release build is slow on a four-core runner] → The tests run beside it, so a run takes about as long as the release build, 13 to 15 minutes. Nothing is cached between runs: a cache filled by another run could reach a signed release, and GitHub deletes caches unused for seven days, so most releases would not find one. The time limits are 45 minutes for `test` and 60 for `build`.
 
 ## Migration Plan
 

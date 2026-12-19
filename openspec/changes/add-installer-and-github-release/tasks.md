@@ -24,6 +24,7 @@ Tasks marked **(you)** need your GitHub account, your password or your eyes on a
   - Passed first time on 19 December 2026 at commit `b710669`: https://github.com/tosinshada/swiss-tool/actions/runs/50537330048. It took 27 minutes: 3 to install `cargo-about`, 8 for format, lint and tests, 14 for the release build, and 1 to stage. The 90-minute limit stays. The artifact holds the five staged files and `release.json`, and the `release` job was skipped.
 - [x] 3.3 Fix whatever depends on this PC (fonts, time zone, graphics, paths), without skipping or weakening a test; verify the run passes on GitHub and `cargo test --workspace` still passes here
   - Nothing needed fixing. The same 527 tests pass on the runner and here, with the same 4 ignored.
+- [ ] 3.4 Shorten the run, as you asked: run the tests beside the release build in a `test` job that `release` also waits for, and download `cargo-about` ready-made with a SHA-256 check; verify a failing test, a wrong hash and a wrong version each stop their step, and that the run on GitHub is shorter than the 22 to 27 minutes before
 
 ## 4. Installer
 
@@ -63,8 +64,14 @@ Tasks marked **(you)** need your GitHub account, your password or your eyes on a
 
 - [x] 8.1 Run the full local build from a clean commit; verify it passes with the new certificate and the zip, installer and checksums check out
   - Passed on 19 December 2026 from a clean commit in a temporary clone, with the new certificate `40DDAE01CB1DA6ED24016FA00D437F9190921FD4`. The app and installer are signed and timestamped, both checksums match, the app opened from the zip, and the README and release notes show the new thumbprint.
-- [ ] 8.2 Once you agree, push the tag `v0.1.0`; verify the `release` job waits for you and cannot start signing before you approve
+- [x] 8.2 Once you agree, push the tag `v0.1.0`; verify the `release` job waits for you and cannot start signing before you approve
+  - Pushed on 19 December 2026 at commit `8a71212`: https://github.com/tosinshada/swiss-tool/actions/runs/50544188122. The build passed in 22 minutes. The `release` job then waited for approval with none of its steps started, and no release existed.
 - [ ] 8.3 **(you)** Approve the run; verify the draft "Swiss Tool 0.1.0" holds exactly the three files, and that the job's log shows no part of the key or password
+  - First try, 19 December 2026, run 50544188122: you approved it. The key matched the certificate, and the app, zip and installer were signed and checked. The job then stopped before the attestation and the draft, so nothing was released. Found and fixed:
+    - `build-release.ps1` finished, but left behind the exit code 1 that `signtool verify` gives for a self-signed certificate, and GitHub's shell used it as the step's result. The script now ends with `exit 0`; a real failure still gives 1.
+    - The step that removes the key failed, because `-DeleteKey` does not work on piped input. The key went with the runner, which GitHub deletes after each job.
+    - The Inno Setup version check failed 22 times in 40 here, because `ISCC` prints to two streams in no fixed order. It now reads only the one with the name, which was right 200 times in 200.
+    - The import, package and remove steps now pass five times out of five here, run from the workflow file the way GitHub runs them, with a throwaway certificate.
 - [ ] 8.4 Download the three files from the draft and check them; verify the checksums, all signatures and `gh attestation verify` for both downloads, and that a copy with one byte changed fails each check
 - [ ] 8.5 **(you)** Install from the downloaded installer, past SmartScreen; open the app from the Start menu, use a tool, close it, uninstall it, then run the zip version; verify no administrator prompt, no console window and no missing DLL error
 - [ ] 8.6 **(you)** Publish the draft; verify the release page and downloads open in a browser that is not signed in, and GitHub shows the licence as MIT

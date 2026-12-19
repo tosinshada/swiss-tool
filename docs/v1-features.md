@@ -168,8 +168,8 @@ installer refuses anything else.
 
 1. Set the version in `Cargo.toml`, commit, and push.
 2. Push the tag: `git tag v0.1.0`, then `git push origin v0.1.0`. The tag must match the version.
-3. `.github/workflows/release.yml` tests, builds and stages the files. It then waits for you:
-   approve the `release` environment in the run's page on GitHub.
+3. `.github/workflows/release.yml` runs the tests and the release build side by side. When both
+   have passed, it waits for you: approve the `release` environment in the run's page on GitHub.
 4. It signs the app, builds the installer, records build attestations and creates a **draft**
    release.
 5. Download the draft's files on Windows 11. Install, open and uninstall the app, and open the

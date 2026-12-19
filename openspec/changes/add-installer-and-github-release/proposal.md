@@ -46,7 +46,7 @@ None. Everything here is about how the app is delivered, which `app/release` alr
 
 - **Code:** no change to the app itself. The Cargo manifests gain `license = "MIT"`.
 - **New files:** `LICENSE`, `.github/workflows/release.yml`, the installer script `release/SwissTool.iss` and the release notes template `release/notes.md`.
-- **Changed files:** `scripts/build-release.ps1` is split into a build phase and a package phase, so the workflow and a local run share the same steps. `scripts/new-signing-cert.ps1` creates a key that can be exported once. `release/README.txt`, `release/SwissTool-signing.cer`, `release/signing.json`, `docs/v1-features.md` and `docs/security-advisories.md` are updated.
+- **Changed files:** `scripts/build-release.ps1` is split into test, build and package phases, so the workflow and a local run share the same steps. `scripts/new-signing-cert.ps1` creates a key that can be exported once. `release/README.txt`, `release/SwissTool-signing.cer`, `release/signing.json`, `docs/v1-features.md` and `docs/security-advisories.md` are updated.
 - **Tools:** Inno Setup 6, which is already on GitHub's Windows runners. You install it on this PC only to build the installer locally. It is a build tool; the installer and uninstaller it produces are part of the download.
 - **Your part on GitHub:** you create the `release` environment, with you as its approver, and add the two signing secrets yourself.
 - **Privacy:** unchanged. The app and the installer make no network requests. Building contacts a timestamp server, as now, and GitHub's attestation service.

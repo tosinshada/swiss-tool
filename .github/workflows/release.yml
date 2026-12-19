@@ -4,9 +4,10 @@
 #   packages it and creates a draft release. Publishing the draft is done by hand.
 # - Running it by hand only tests and builds, to try the build without releasing anything.
 #
-# The two jobs are separate on purpose. `build` runs code from every dependency (build scripts,
-# macros and tests), so it gets no secrets and a read-only token. `release` can read the signing
-# key, so it runs no cargo, and uses only this repository's scripts and GitHub's own actions.
+# `test` and `build` run side by side, only to save time. They run code from every dependency (build
+# scripts, macros and tests), so they get no secrets and a read-only token. `release` is separate on
+# purpose: it can read the signing key, so it waits for both, runs no cargo, and uses only this
+# repository's scripts and GitHub's own actions.
 #
 # Every action is pinned to a full commit, because a tag can be moved to other code.
 
@@ -27,10 +28,10 @@ defaults:
     shell: pwsh
 
 jobs:
-  build:
-    name: Test and build
+  test:
+    name: Test
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -41,11 +42,48 @@ jobs:
       - name: Install Rust (the version in rust-toolchain.toml)
         run: rustup toolchain install
 
-      # The version recorded in docs/security-advisories.md.
-      - name: Install cargo-about
-        run: cargo install cargo-about --version 0.9.3 --locked --features cli
+      - name: Check format and lints, and run every test
+        run: ./scripts/build-release.ps1 -Phase Test
 
-      - name: Test, build and stage
+  build:
+    name: Build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (the version in rust-toolchain.toml)
+        run: rustup toolchain install
+
+      # Its makers' own build, because compiling it takes about three minutes. The version and the
+      # hash are recorded in docs/security-advisories.md. Change all of them together.
+      - name: Install cargo-about
+        env:
+          VERSION: 0.9.3
+          SHA256: 9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02
+        run: |
+          $name = "cargo-about-$env:VERSION-x86_64-pc-windows-msvc"
+          $archive = Join-Path $env:RUNNER_TEMP "$name.tar.gz"
+          $folder = Join-Path $env:RUNNER_TEMP 'cargo-about'
+          Invoke-WebRequest "https://github.com/EmbarkStudios/cargo-about/releases/download/$env:VERSION/$name.tar.gz" `
+            -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 5
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash
+          if ($actual -ne $env:SHA256) { throw "$name.tar.gz has the SHA-256 hash $actual, not $env:SHA256." }
+          New-Item -ItemType Directory $folder | Out-Null
+          # Windows' own tar: Git's reads the C: in a path as the name of another computer.
+          & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $folder
+          if ($LASTEXITCODE -ne 0) { throw "Could not unpack $name.tar.gz." }
+          $exe = @(Get-ChildItem $folder -Recurse -Filter cargo-about.exe)
+          if ($exe.Count -ne 1) { throw "Expected one cargo-about.exe in $name.tar.gz, but found $($exe.Count)." }
+          $reported = & $exe[0].FullName --version
+          if ($reported -ne "cargo-about $env:VERSION") { throw "cargo-about says it is '$reported'." }
+          $exe[0].DirectoryName >> $env:GITHUB_PATH
+
+      - name: Build and stage
         run: |
           $options = @{ Phase = 'Build' }
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $options.Tag = $env:GITHUB_REF_NAME }
@@ -60,7 +98,7 @@ jobs:
 
   release:
     name: Sign and draft the release
-    needs: build
+    needs: [test, build]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: windows-2025
     timeout-minutes: 30
@@ -119,7 +157,9 @@ jobs:
         if: always()
         run: |
           $subject = (Get-Content -Raw release/signing.json | ConvertFrom-Json).subject
-          Get-ChildItem Cert:\CurrentUser\My | Where-Object Subject -eq $subject | Remove-Item -DeleteKey
+          # -DeleteKey exists only when Remove-Item is given a certificate's path, not piped input.
+          Get-ChildItem Cert:\CurrentUser\My | Where-Object Subject -eq $subject |
+            ForEach-Object { Remove-Item $_.PSPath -DeleteKey }
 
       - name: Attest where the downloads were built
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
