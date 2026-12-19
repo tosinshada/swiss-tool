@@ -92,7 +92,7 @@ The tools marked ★ are the ones you named. They get built first.
 - GZip, string escaping, text case and statistics
 - Cron expressions, Markdown preview, image conversion, colour tools, lorem ipsum
 
-**Further out:** fetching a certificate from a live site (this needs network access), plugins, a command-line version, auto-update, and macOS or Linux releases. Rune supports both systems, so we should avoid Windows-only code where we can.
+**Further out:** an installer (version 0.1.0 is a portable zip), fetching a certificate from a live site (this needs network access), plugins, a command-line version, auto-update, and macOS or Linux releases. Rune supports both systems, so we should avoid Windows-only code where we can.
 
 **Blocked by Rune:** opening a certificate by double-clicking it in Explorer. Rune does not yet pass opened files to apps on Windows, so v1 uses drag and drop or the file picker.
 
@@ -146,7 +146,7 @@ This phase settles how the app looks and works before any tool is built. The scr
 3. **First complete tool (done, 18 December 2026):** app shell, navigation and theme, with Base64 working end to end. This sets the pattern for the rest. The rules it settled are in [UI rules](ui-rules.md), and you approved the rendered screens against the canvas.
 4. **Your named tools (done, 18 December 2026):** JWT, certificate viewer, key generator and QR code. You approved the rendered screens against the canvas, with the gaps listed in [UI rules](ui-rules.md), and checked them by hand in the real app.
 5. **Remaining tools (done, 18 December 2026):** the other 11, then smart paste. All 16 tools now open their own working page. You approved the rendered screens against the canvas, with the gaps listed in [UI rules](ui-rules.md), and checked them by hand in the real app: smart paste with a token, a certificate and a screenshot, opening each suggestion; hashing and cancelling a file over 1 GB; a copied password left out of Windows clipboard history (`Win+V`) and cleared after the chosen time; Date and timestamp starting in this PC's time zone; and two files dropped into Text compare. All passed.
-6. **Release:** accessibility pass, icon, and a portable Windows build.
+6. **Release (done, 19 December 2026):** accessibility pass, icon, and a portable Windows build, version 0.1.0. You approved the rendered screens and checked the zipped app by hand, and all checks passed: the main tasks with Narrator and the keyboard alone, a contrast theme, animation effects off, text size at 150%, the icon, and opening a downloaded copy past SmartScreen.
 
 ## Releasing
 
@@ -168,8 +168,8 @@ It checks the tree is clean, runs `cargo fmt --check`, clippy and every test, bu
 certificate details and generating the notices with `scripts/make-notices.ps1`), signs and
 checks the signature, zips with a fixed order and the commit's timestamps,
 unzips the result and opens the app from it for a few seconds, with its settings in a temporary
-folder, then writes `SHA256SUMS.txt`. It stops at the first failure and leaves no zip. `-AllowDirty` and `-NoTimestamp` make a trial build with no
-`SHA256SUMS.txt`. The output is in `target/release/`; posting it, for example to GitHub, is
+folder, then writes `SHA256SUMS.txt`. It stops at the first failure and leaves no zip.
+`-AllowDirty` and `-NoTimestamp` make a trial build with no `SHA256SUMS.txt`. The output is in `target/release/`; posting it, for example to GitHub, is
 done by hand.
 
 It needs Rust, the Windows SDK (`signtool`), the Visual Studio C++ tools (`dumpbin`) and

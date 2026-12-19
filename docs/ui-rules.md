@@ -113,6 +113,8 @@ as soon as it is added to `scenes.rs`.
 - **Scaling.** At 200% display scale, in the default window and in the smallest (640 × 480),
   no text is cut off or overlaps: long values wrap. The only shortened text is Home's favourite
   card descriptions, which are shown in full on the tool's page and in the Tools list.
+- **Animation.** With Windows' animation effects off, Rune stops scroll glides and caret
+  blinking. Pass `cx.is_reduced_motion()` to any kit component that moves, as the sidebar does.
 
 ## Known accessibility gaps
 
@@ -222,3 +224,11 @@ Approved with the step 5 screens (the remaining tools and smart paste) on 18 Dec
   rather than check boxes; Swap sides sits at the end of the choices row rather than in the header.
 - **Screens the canvas did not draw** (the nine other tools) follow the layouts listed in
   `docs/v1-features.md`, as shown in their scenes.
+
+Approved with the release screens on 19 December 2026:
+
+- **Text boxes** have a darker bottom edge (`field_bottom`), which the canvas does not draw, so
+  that their shape meets 3:1 contrast.
+- **`faint`, `json_number`** (light) **and the second match shade** (dark) differ slightly from the
+  canvas, for the same reason.
+- **Long decoded claims** wrap rather than being cut.
