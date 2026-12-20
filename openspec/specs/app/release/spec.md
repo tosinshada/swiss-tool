@@ -33,7 +33,7 @@ The release SHALL run on 64-bit x64 Windows 11. Builds for other systems and arc
 - **THEN** it explains that this version of Windows is not supported, and installs nothing
 
 ### Requirement: Nothing written beside the app
-The app SHALL write nothing into the folder it runs from, whether it was unzipped or installed. Its settings SHALL stay in the per-user settings folder (`%APPDATA%\SwissTool`), which the portable and the installed app share. It SHALL run from a read-only folder. For the portable app, deleting its folder and `%APPDATA%\SwissTool` SHALL remove everything the app has put on the PC. For the installed app, uninstalling it and choosing to remove the settings SHALL do the same. The README SHALL explain both.
+The app SHALL write nothing into the folder it runs from, whether it was unzipped or installed. Its settings SHALL stay in the per-user settings folder (`%APPDATA%\SwissTool`), which the portable and the installed app share. It SHALL run from a read-only folder. For the portable app, deleting its folder and `%APPDATA%\SwissTool` SHALL remove everything the app has put on the PC. For the installed app, uninstalling it and choosing to remove the settings SHALL do the same for the account the uninstaller runs as; other accounts' settings SHALL stay until deleted. The README SHALL explain both.
 
 #### Scenario: Read-only folder
 - **WHEN** the app's folder is made read-only and the app is opened, a favourite is added and the app is closed
@@ -110,11 +110,19 @@ A release SHALL be built on GitHub from the committed revision that its version 
 - **THEN** only the app's window opens, with no console window behind it
 
 ### Requirement: Installer
-Each release SHALL include an installer named `SwissTool-<version>-windows-x64-setup.exe`. It SHALL install Swiss Tool for the current Windows user only, without asking for administrator rights, and SHALL need no other software and no network connection. It SHALL install the same files as the portable zip. It SHALL add a Start menu entry named "Swiss Tool", SHALL offer a desktop shortcut that is off by default, and SHALL offer to open the app when it finishes. It SHALL list Swiss Tool in Windows' Installed apps with its icon, its version and the publisher "Tosin Shada". It SHALL NOT add services, scheduled tasks, file associations or anything that starts with Windows.
+Each release SHALL include an installer named `SwissTool-<version>-windows-x64-setup.exe`. It SHALL ask whether to install Swiss Tool for all users or for the current Windows user only, with all users as the default. For all users, it SHALL ask Windows for administrator rights and SHALL install in Program Files by default. For the current user only, it SHALL NOT ask for administrator rights and SHALL install in that user's own programs folder by default. When that folder is changed to one the user cannot write to, it SHALL explain why and how to install there, and SHALL install nothing in it. A silent install SHALL accept the choice on its command line. It SHALL need no other software and no network connection. It SHALL install the same files as the portable zip. It SHALL add a Start menu entry named "Swiss Tool", SHALL offer a desktop shortcut that is off by default, and SHALL offer to open the app when it finishes. It SHALL list Swiss Tool in Windows' Installed apps with its icon, its version and the publisher "Tosin Shada". It SHALL NOT add services, scheduled tasks, file associations or anything that starts with Windows.
 
-#### Scenario: Install without administrator rights
-- **WHEN** a user without administrator rights runs the installer and accepts the defaults
-- **THEN** Swiss Tool is installed for that user with no administrator prompt, the Start menu has a "Swiss Tool" entry that opens the app on Home, and no desktop shortcut is added
+#### Scenario: Install for all users
+- **WHEN** the user runs the installer, chooses to install for all users, approves the administrator prompt and accepts the defaults
+- **THEN** Swiss Tool is installed in `C:\Program Files\Swiss Tool`, every user's Start menu has a "Swiss Tool" entry that opens the app on Home, and no desktop shortcut is added
+
+#### Scenario: Install for the current user only
+- **WHEN** a user without administrator rights runs the installer, chooses to install for themselves only and accepts the defaults
+- **THEN** Swiss Tool is installed in `%LOCALAPPDATA%\Programs\Swiss Tool` with no administrator prompt, the Start menu has a "Swiss Tool" entry that opens the app on Home, and no desktop shortcut is added
+
+#### Scenario: Protected folder without administrator rights
+- **WHEN** the user chooses to install for themselves only and changes the folder to `C:\Program Files\Swiss Tool`
+- **THEN** the installer explains that the folder needs administrator rights and that installing for all users allows it, and stays on the folder page
 
 #### Scenario: Desktop shortcut chosen
 - **WHEN** the user turns on the desktop shortcut option during installation
@@ -125,7 +133,7 @@ Each release SHALL include an installer named `SwissTool-<version>-windows-x64-s
 - **THEN** Swiss Tool is listed with its icon, version 0.1.0 and publisher Tosin Shada
 
 ### Requirement: Upgrade in place
-Running the installer of another version while Swiss Tool is installed SHALL replace the installed version in the same folder, leaving one entry in Installed apps and one Start menu entry. The user's settings SHALL be kept. When the app is open, the installer SHALL say so and offer to close it before replacing any file, and SHALL NOT close it without the user's agreement.
+Running the installer of another version while Swiss Tool is installed SHALL replace the installed version in the same folder, for the same users, without asking again who to install for, leaving one entry in Installed apps and one Start menu entry. The user's settings SHALL be kept. When the app is open, the installer SHALL say so and offer to close it before replacing any file, and SHALL NOT close it without the user's agreement.
 
 #### Scenario: Install a newer version
 - **WHEN** version 0.1.0 is installed with a favourite saved and the user runs the installer for a newer version
@@ -136,7 +144,7 @@ Running the installer of another version while Swiss Tool is installed SHALL rep
 - **THEN** the installer names Swiss Tool as open and asks whether to close it, and the app stays open until the user agrees
 
 ### Requirement: Uninstall
-Swiss Tool SHALL be removable from Windows' Installed apps without administrator rights. Uninstalling SHALL remove every file, shortcut and registry entry that the installer added. It SHALL ask whether to remove the user's settings in `%APPDATA%\SwissTool` as well, with keeping them as the default. A silent uninstall SHALL keep them without asking. When the app is open, the uninstaller SHALL ask the user to close it first and SHALL NOT leave the app partly removed.
+Swiss Tool SHALL be removable from Windows' Installed apps. Removing it SHALL need administrator rights only when it was installed with them. Uninstalling SHALL remove every file, shortcut and registry entry that the installer added. It SHALL ask whether to remove the settings in `%APPDATA%\SwissTool` of the account it runs as, naming that account, with keeping them as the default. It SHALL NOT remove other accounts' settings. A silent uninstall SHALL keep them without asking. When the app is open, the uninstaller SHALL ask the user to close it first and SHALL NOT leave the app partly removed.
 
 #### Scenario: Keep settings
 - **WHEN** the user uninstalls Swiss Tool and accepts the default answer about settings

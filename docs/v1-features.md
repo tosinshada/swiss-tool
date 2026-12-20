@@ -152,8 +152,9 @@ This phase settles how the app looks and works before any tool is built. The scr
 
 **What a release is.** A GitHub release with three files:
 
-- `SwissTool-<version>-windows-x64-setup.exe`, the installer. It installs for the current user,
-  without administrator rights, with a Start menu entry and an optional desktop shortcut.
+- `SwissTool-<version>-windows-x64-setup.exe`, the installer. It first asks who to install for: all
+  users (the default), in Program Files with an administrator prompt, or the current user only, in
+  their own programs folder without one. It adds a Start menu entry and an optional desktop shortcut.
 - `SwissTool-<version>-windows-x64.zip`, the portable app in one folder.
 - `SHA256SUMS.txt`, with the hash of both.
 
@@ -172,8 +173,9 @@ installer refuses anything else.
    have passed, it waits for you: approve the `release` environment in the run's page on GitHub.
 4. It signs the app, builds the installer, records build attestations and creates a **draft**
    release.
-5. Download the draft's files on Windows 11. Install, open and uninstall the app, and open the
-   one in the zip: the workflow never opens it. Then publish the draft.
+5. Download the draft's files on Windows 11. Install, open and uninstall the app, once for all
+   users and once for you only, and open the one in the zip: the workflow never opens it. Then
+   publish the draft.
 
 If a draft is bad, delete it and the tag, fix the problem and tag again. Never replace a
 published release; release a new version. Running the workflow by hand (**Run workflow**) only

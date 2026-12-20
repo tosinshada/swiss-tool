@@ -2,10 +2,12 @@ Swiss Tool is a set of everyday developer tools for Windows that work entirely o
 
 ## Which download
 
-- **`SwissTool-{version}-windows-x64-setup.exe`** installs Swiss Tool for you, with a Start menu entry. No administrator rights are needed.
+- **`SwissTool-{version}-windows-x64-setup.exe`** installs Swiss Tool, with a Start menu entry. Choose **all users** to put it in Program Files, which needs an administrator's approval, or **me only**, which doesn't.
 - **`SwissTool-{version}-windows-x64.zip`** runs without installing. Unzip it anywhere and open `SwissTool.exe`.
 
 Both need 64-bit Windows 11 on an x64 PC, and both keep your settings in the same place.
+
+If you installed 0.1.0, uninstall it first if you want Swiss Tool in Program Files: an update keeps the installation as it was.
 
 ## The first time you open it
 
@@ -42,4 +44,4 @@ You do not need to add it to Windows' trusted certificates, and doing so is not 
 
 ## Removing it
 
-If you installed it, uninstall it from **Settings > Apps > Installed apps**. If you unzipped it, delete its folder. Your settings are in `%APPDATA%\SwissTool`; the uninstaller asks whether to remove them.
+If you installed it, uninstall it from **Settings > Apps > Installed apps**. If you unzipped it, delete its folder. Your settings are in `%APPDATA%\SwissTool`; the uninstaller asks whether to remove them, for the account it runs as.

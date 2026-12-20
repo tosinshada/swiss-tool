@@ -12,17 +12,26 @@ Two ways to run it
 ------------------
 
 Swiss Tool comes as an installer and as a zip. Both hold the same app, need
-no administrator rights and no other software, and share the same settings.
+no other software, and share the same settings.
 
 Installed, with SwissTool-{version}-windows-x64-setup.exe:
 
-1. Open the installer and follow its steps. It installs Swiss Tool for you
-   only, not for other people who use this PC.
-2. Open Swiss Tool from the Start menu.
+1. Open the installer and choose who to install Swiss Tool for:
+   - All users: everyone who uses this PC. It goes in Program Files, and
+     Windows asks for an administrator's approval.
+   - Me only: just you. It goes in your own programs folder, and needs no
+     administrator rights.
+2. Follow the rest of the steps, then open Swiss Tool from the Start menu.
 
-To update, run the installer of the newer version. Your settings are kept.
+To update, run the installer of the newer version. It keeps your settings and
+your earlier choice of who to install for. To change that choice, uninstall
+Swiss Tool first, then install it again.
 
-Without installing, with SwissTool-{version}-windows-x64.zip:
+To install without any questions, add /VERYSILENT and either /ALLUSERS or
+/CURRENTUSER to the installer's command.
+
+Without installing, with SwissTool-{version}-windows-x64.zip (this needs no
+administrator rights):
 
 1. Unzip the whole folder anywhere you like, such as your Downloads folder
    or a USB stick.
@@ -129,7 +138,12 @@ If you installed it:
 
 1. Close Swiss Tool.
 2. Open Settings > Apps > Installed apps, find Swiss Tool and uninstall it.
-3. When asked whether to remove your settings too, select Yes.
+   If it was installed for all users, Windows asks for an administrator's
+   approval.
+3. When asked whether to remove the settings too, select Yes. The question
+   names the account they belong to. If other people used Swiss Tool on this
+   PC, or you approved with a different account, delete %APPDATA%\SwissTool
+   in each of those accounts as well.
 
 If you unzipped it:
 

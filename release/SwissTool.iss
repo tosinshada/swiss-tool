@@ -4,7 +4,8 @@
 ;   /DStaged=<folder>        the folder holding the same files as the zip
 ;   /Sswisstool=<command>    the command that signs the installer and its uninstaller
 ;
-; It installs for the current user only and never asks for administrator rights.
+; It asks whether to install for all users, which needs administrator rights, or for the current user
+; only, which does not.
 
 #ifndef AppVersion
   #error AppVersion is not set; build the installer with scripts/build-release.ps1
@@ -27,8 +28,12 @@ AppCopyright=Copyright (c) 2026 Tosin Shada
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription=Swiss Tool installer
 
-; For the current user only, in their own programs folder.
-PrivilegesRequired=lowest
+; Ask who to install for, before anything else: all users (the default) in Program Files, or the
+; current user only in their own programs folder. {autopf}, {autoprograms} and {autodesktop} follow
+; the choice. An upgrade keeps the earlier choice and does not ask. /ALLUSERS or /CURRENTUSER
+; answers for a silent install.
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog
 DefaultDirName={autopf}\Swiss Tool
 DisableProgramGroupPage=yes
 
@@ -95,12 +100,68 @@ begin
   end;
 end;
 
-{ With its pages showing, Setup itself asks before closing the app. A silent install has nobody to
+{ Whether files can be created in Folder, or Folder itself created if it does not exist yet. Tries it
+  in the closest folder that exists, and leaves nothing behind. }
+function CanWriteTo(Folder: String): Boolean;
+var
+  Existing, Probe: String;
+begin
+  Folder := RemoveBackslashUnlessRoot(Folder);
+  Existing := Folder;
+  while not DirExists(Existing) and (ExtractFileDir(Existing) <> Existing) do
+    Existing := ExtractFileDir(Existing);
+  Result := True;
+  if not DirExists(Existing) then
+    Exit; { No such drive, or not a full path: Setup says so itself. }
+  Probe := GenerateUniqueName(Existing, '.tmp');
+  if Existing = Folder then
+  begin
+    Result := SaveStringToFile(Probe, '', False);
+    DeleteFile(Probe);
+  end
+  else
+  begin
+    Result := CreateDir(Probe);
+    RemoveDir(Probe);
+  end;
+end;
+
+{ Why Swiss Tool can't go in the chosen folder, or '' if it can. Installing for the current user only
+  has no administrator rights, so Windows refuses folders such as Program Files. }
+function FolderProblem: String;
+begin
+  Result := '';
+  if not IsAdminInstallMode and not CanWriteTo(WizardDirValue) then
+    Result := 'Swiss Tool is being installed for you only, so it can''t be put in this folder, ' +
+      'which needs administrator rights:' + #13#10#13#10 + WizardDirValue + #13#10#13#10 +
+      'To install it there, run this installer again and choose to install for all users. ' +
+      'If Swiss Tool is already installed, uninstall it first.';
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Problem: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then
+    Exit;
+  Problem := FolderProblem;
+  if Problem <> '' then
+  begin
+    Result := False;
+    SuppressibleMsgBox(Problem + #13#10#13#10 + 'Otherwise, choose another folder.',
+      mbError, MB_OK, IDOK);
+  end;
+end;
+
+{ An upgrade skips the folder page, so the folder is checked again here.
+
+  With its pages showing, Setup itself asks before closing the app. A silent install has nobody to
   ask, so it stops instead of closing the app and losing what is in it. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  Result := '';
-  if WizardSilent and AppIsOpen then
+  Result := FolderProblem;
+  if (Result = '') and WizardSilent and AppIsOpen then
     Result := 'Swiss Tool is open. Close it and run the installer again.';
 end;
 
@@ -121,6 +182,8 @@ begin
   end;
 end;
 
+{ Settings belong to each person. Uninstalling for all users can run as an administrator other than
+  the person who is signed in, so the question names the account whose settings it would remove. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Settings: String;
@@ -128,8 +191,8 @@ begin
   Settings := ExpandConstant('{userappdata}\SwissTool');
   if CurUninstallStep = usUninstall then
     RemoveSettings := DirExists(Settings) and not UninstallSilent and
-      (MsgBox('Remove your Swiss Tool settings too?' + #13#10#13#10 +
-        'These are your favourites, recent tools, theme and other choices. ' +
+      (MsgBox('Remove the Swiss Tool settings of ' + GetUserNameString + ' too?' + #13#10#13#10 +
+        'These are the favourites, recent tools, theme and other choices of that account only. ' +
         'The portable version of Swiss Tool uses the same settings. ' +
         'Select No to keep them.',
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)
