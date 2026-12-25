@@ -1,14 +1,21 @@
-//! The JSON formatter: format, minify and validate JSON, keeping literals as written.
+//! The JSON formatter: format, minify and validate JSON, keeping literals as written, or browse it
+//! as a tree.
 
+pub mod browse;
 #[cfg(test)]
 mod tests;
 mod view;
 
 pub use view::page;
 
+use std::sync::Arc;
+
 use rune::{Latest, TextEdit, Tx, Waker};
 use swiss_core::json::{self as core, Duplicate, Error, Indent};
 
+use swiss_core::json_tree::Index;
+
+use self::browse::Browse;
 use crate::State;
 use crate::handoff::Handoff;
 use crate::ui::{self, Copied};
@@ -21,6 +28,7 @@ pub enum Mode {
     #[default]
     Format,
     Minify,
+    Tree,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +37,18 @@ pub struct Options {
     pub indent: Indent,
     pub sort: bool,
 }
+
+/// A document's index, which a worker builds and the tree view shares.
+#[derive(Clone, Debug)]
+pub struct Shared(Arc<Index>);
+
+impl PartialEq for Shared {
+    fn eq(&self, other: &Shared) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Shared {}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Outcome {
@@ -42,6 +62,12 @@ pub enum Outcome {
         /// The input's size in bytes.
         size: usize,
     },
+    /// [`Outcome::Done`] for the tree view.
+    Tree {
+        index: Shared,
+        duplicate: Option<Duplicate>,
+        size: usize,
+    },
     Error(Error),
 }
 
@@ -51,13 +77,24 @@ pub fn compute(text: &str, options: Options) -> Outcome {
         return Outcome::Empty;
     }
     match core::parse(text) {
+        Ok(parsed) if options.mode == Mode::Tree => {
+            let duplicate = parsed.duplicates.into_iter().next();
+            match Index::new(text, options.sort) {
+                Ok(index) => Outcome::Tree {
+                    index: Shared(Arc::new(index)),
+                    duplicate,
+                    size: text.len(),
+                },
+                Err(e) => Outcome::Error(e),
+            }
+        }
         Ok(mut parsed) => {
             if options.sort {
                 core::sort_keys(&mut parsed.root);
             }
             let out = match options.mode {
                 Mode::Format => core::format(&parsed.root, options.indent),
-                Mode::Minify => core::minify(&parsed.root),
+                Mode::Minify | Mode::Tree => core::minify(&parsed.root),
             };
             Outcome::Done {
                 text: out,
@@ -73,6 +110,7 @@ pub struct Json {
     pub options: Options,
     pub input: TextEdit,
     pub outcome: Outcome,
+    pub browse: Browse,
     pub note: Option<String>,
     pub output_note: Option<String>,
     pub copied: Copied,
@@ -89,6 +127,7 @@ impl Default for Json {
             },
             input: TextEdit::new(""),
             outcome: Outcome::Empty,
+            browse: Browse::default(),
             note: None,
             output_note: None,
             copied: Copied::default(),
@@ -99,6 +138,7 @@ impl Default for Json {
 
 impl Json {
     pub fn setup(&mut self, waker: Waker) {
+        self.browse.set_waker(waker.clone());
         self.jobs.set_waker(waker);
     }
 
@@ -106,13 +146,22 @@ impl Json {
         self.output_note = None;
         let options = self.options;
         if self.input.text.len() > ON_WORKER {
-            self.outcome = Outcome::Working;
+            self.show(Outcome::Working);
             self.jobs
                 .request(self.input.text.clone(), move |text| compute(&text, options));
         } else {
             self.jobs.cancel();
-            self.outcome = compute(&self.input.text, options);
+            let outcome = compute(&self.input.text, options);
+            self.show(outcome);
         }
+    }
+
+    fn show(&mut self, outcome: Outcome) {
+        self.browse.show(match &outcome {
+            Outcome::Tree { index, .. } => Some(index.0.clone()),
+            _ => None,
+        });
+        self.outcome = outcome;
     }
 
     pub fn set_options(&mut self, change: impl FnOnce(&mut Options)) {
@@ -139,10 +188,10 @@ impl Json {
         }
     }
 
-    pub fn poll(&mut self, clock: f64) -> bool {
-        let mut changed = self.copied.poll(clock);
+    pub fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
+        let mut changed = self.copied.poll(clock) | self.browse.poll(tx);
         if let Some(outcome) = self.jobs.take() {
-            self.outcome = outcome;
+            self.show(outcome);
             changed = true;
         }
         changed
@@ -167,7 +216,7 @@ pub fn save(s: &mut State, tx: &mut Tx) {
     if let Some(text) = s.json.output() {
         let name = match s.json.options.mode {
             Mode::Format => "formatted.json",
-            Mode::Minify => "minified.json",
+            Mode::Minify | Mode::Tree => "minified.json",
         };
         ui::save_text(tx, name, "json", text.to_owned(), |s| {
             &mut s.json.output_note

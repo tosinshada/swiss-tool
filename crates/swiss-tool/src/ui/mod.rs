@@ -57,6 +57,24 @@ pub fn button<M>(
     )
 }
 
+/// A [`button`] with an icon before its label.
+pub fn button_with_icon<M>(
+    key: impl Into<String>,
+    glyph: &'static Icon,
+    label: &str,
+    enabled: bool,
+    on_press: impl IntoPressHandler<M>,
+    t: &Theme,
+) -> El {
+    finish(
+        base_button(key, label, false, t)
+            .child(icon(glyph, 16.0).color(t.w.muted))
+            .child(text(label.to_owned()).font(ty::BODY).color(t.w.text)),
+        enabled,
+        on_press,
+    )
+}
+
 /// The page's main action, with an optional icon before the label.
 pub fn primary_button<M>(
     key: impl Into<String>,
@@ -189,6 +207,23 @@ pub fn segmented(
     on_pick: fn(&mut State, usize, &mut rune::Tx),
     t: &Theme,
 ) -> El {
+    let options: Vec<(String, String)> = options
+        .iter()
+        .map(|o| (o.to_lowercase().replace(' ', "-"), (*o).to_owned()))
+        .collect();
+    segmented_named(key, label, &options, selected, on_pick, t)
+}
+
+/// [`segmented`] for options whose text changes, such as a filter with counts: each has the end
+/// of its element key, then its text.
+pub fn segmented_named(
+    key: &str,
+    label: &str,
+    options: &[(String, String)],
+    selected: usize,
+    on_pick: fn(&mut State, usize, &mut rune::Tx),
+    t: &Theme,
+) -> El {
     let w = &t.w;
     let mut group = row()
         .key(key.to_owned())
@@ -201,12 +236,12 @@ pub fn segmented(
         .fill(w.field)
         .border(1.0, w.field_border)
         .focus_group();
-    for (i, option) in options.iter().copied().enumerate() {
+    for (i, (name, option)) in options.iter().enumerate() {
         let on = i == selected;
         let mut b = row()
-            .key(format!("{key}-{}", option.to_lowercase().replace(' ', "-")))
+            .key(format!("{key}-{name}"))
             .role("radio")
-            .label(option)
+            .label(option.clone())
             .checked(on)
             .focus_selected(on)
             .h_full()
@@ -218,7 +253,7 @@ pub fn segmented(
             .focus_ring(2.0, 1.0, w.accent)
             .on_press(move |s: &mut State, tx: &mut rune::Tx| on_pick(s, i, tx))
             .child(
-                text(option)
+                text(option.clone())
                     .font(if on { ty::BODY_STRONG } else { ty::BODY })
                     .color(if on { w.text } else { w.muted }),
             );

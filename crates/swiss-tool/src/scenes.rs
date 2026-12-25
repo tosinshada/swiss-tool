@@ -111,9 +111,34 @@ pub const SCENES: &[Scene] = &[
         s.jwt.set_text(fixtures::CANVAS_TOKEN);
         s.jwt.dialog_open = true;
     }),
+    ("jwt-no-signature", |s| {
+        open(s, "jwt");
+        s.jwt
+            .set_text("\"eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0In0\"");
+    }),
+    // The two key scenes make a fresh key, so the token differs on every render.
+    ("jwt-create", |s| {
+        create_token(s, 9);
+        s.jwt
+            .create
+            .set_key(&test_key(swiss_core::keys::KeyType::Ec));
+        s.jwt.create.kid.replace_text("2026-12-test");
+        s.jwt.create.sign();
+    }),
+    ("jwt-create-weak", |s| {
+        create_token(s, 0);
+        s.jwt.create.set_key("your-256-bit-secret");
+    }),
+    ("jwt-create-key-error", |s| {
+        create_token(s, 3);
+        s.jwt
+            .create
+            .set_key(&test_key(swiss_core::keys::KeyType::Ec));
+        s.jwt.create.dialog_open = true;
+    }),
     ("jwt-error", |s| {
         open(s, "jwt");
-        s.jwt.set_text("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0");
+        s.jwt.set_text("eyJhbGciOiJIUzI1NiJ9");
     }),
     ("cert-empty", |s| open(s, "certificate")),
     ("cert-chain", |s| {
@@ -253,10 +278,71 @@ pub const SCENES: &[Scene] = &[
             r#"{"service":"billing","region":"eu-west-2","retries":3,"timeout":2.50,"limits":{"rps":1e3,"burst":null},"owners":["ana@example.com","raj@example.com"],"enabled":true}"#,
         );
     }),
+    ("json-tree", |s| browse_order(s)),
+    ("json-tree-search", |s| {
+        browse_order(s);
+        let b = &mut s.json.browse;
+        b.query.replace_text("tags");
+        b.search();
+        b.current = Some(1);
+        b.model.select("10");
+    }),
     ("json-error", |s| {
         open(s, "json");
         s.json
             .set_text("{\n  \"service\": \"billing\",\n  \"retries\": 3,\n  \"owners\": [\"ana\", \"raj\",]\n}");
+    }),
+    ("escape-json", |s| {
+        open(s, "escape");
+        s.escape.set_options(|o| {
+            o.quotes = true;
+            o.compact = true;
+        });
+        s.escape
+            .set_text("{\n  \"user\": \"Ana\",\n  \"path\": \"C:\\\\temp\"\n}");
+    }),
+    ("escape-error", |s| {
+        open(s, "escape");
+        s.escape.set_mode(crate::tools::escape::Mode::Unescape);
+        s.escape.set_text("First line\\nSecond line with \\q in it");
+    }),
+    ("xml-format", |s| {
+        open(s, "xml");
+        s.xml.set_text(
+            r#"<?xml version="1.0"?><order id="1042"><!-- rush --><customer>Ana &amp; Raj</customer><items><item sku="A-1" qty="2"/><item sku="B-7" qty="1"><![CDATA[fragile < 2 kg]]></item></items></order>"#,
+        );
+    }),
+    ("xml-broken", |s| {
+        open(s, "xml");
+        s.xml.set_text(
+            "<order><customer>Ana</customer><items><item>Lamp</item><item>Desk</items></order>",
+        );
+    }),
+    ("csv-to-json", |s| orders(s)),
+    ("csv-table", |s| {
+        orders(s);
+        s.csv_json.view = crate::tools::csv_json::View::Table;
+        s.csv_json.table.select("1");
+    }),
+    ("csv-error", |s| {
+        open(s, "csv-json");
+        s.csv_json.set_text(
+            "order,customer,note\n1042,Ana Ruiz,gift\n1043,\"Smith, Jo,fragile\n1044,Li Wei,",
+        );
+    }),
+    ("sql-format", |s| {
+        open(s, "sql");
+        s.sql.set_text("select o.id, o.total, c.name as customer from orders o join customers c on c.id = o.customer_id where o.total > 100 and o.status in ('paid', 'sent') order by o.total desc -- newest report");
+    }),
+    ("sql-executesql", |s| {
+        open(s, "sql");
+        s.sql
+            .set_options(|o| o.format.dialect = swiss_core::sql::Dialect::SqlServer);
+        s.sql.set_text("exec sp_executesql N'SELECT * FROM Users WHERE Id = @id AND Name = @name',N'@id int,@name nvarchar(50)',@id=5,@name=N'O''Brien'");
+    }),
+    ("sql-error", |s| {
+        open(s, "sql");
+        s.sql.set_text("select id from users where name = 'Ana");
     }),
     ("yaml-to-json", |s| {
         open(s, "json-yaml");
@@ -392,6 +478,62 @@ fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// JWT's Create with claims that hold for an hour, and the algorithm at `alg`.
+fn create_token(s: &mut State, alg: usize) {
+    open(s, "jwt");
+    s.jwt.set_mode(crate::tools::jwt::Mode::Create);
+    let c = &mut s.jwt.create;
+    c.set_payload(r#"{"sub": "user-1042", "name": "Ana Ruiz", "role": "admin"}"#);
+    c.set_times(swiss_core::when::DESIGN_NOW);
+    c.set_alg(alg);
+}
+
+/// A private key made now, as PEM.
+fn test_key(kind: swiss_core::keys::KeyType) -> String {
+    use swiss_core::keys::{Format, Generated, generate};
+    match generate(kind, kind.default_size()) {
+        Ok(Generated::Pair(key)) => key.private_text(Format::Pem).unwrap().to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The JSON tree with an order, some of its branches open.
+fn browse_order(s: &mut State) {
+    open(s, "json");
+    s.json
+        .set_options(|o| o.mode = crate::tools::json::Mode::Tree);
+    s.json.set_text(
+        r#"{
+  "order": 1042,
+  "customer": {
+    "name": "Ana Ruiz",
+    "tags": ["new", "eu"]
+  },
+  "items": [
+    { "sku": "A-1", "tags": ["fragile"] },
+    { "sku": "B-7", "tags": [] }
+  ],
+  "content-type": "gift",
+  "paid": true,
+  "note": null
+}"#,
+    );
+    s.json.browse.expand_all();
+    for closed in ["10", "12"] {
+        s.json.browse.model.set_expanded(closed, false);
+    }
+    s.json.browse.model.select("7");
+}
+
+/// CSV ↔ JSON with a file of orders, as the design draws it.
+fn orders(s: &mut State) {
+    open(s, "csv-json");
+    s.csv_json.set_text(
+        "order;customer;total;paid;postcode\n1042;Ana Ruiz;58.50;true;02134\n1043;\"Smith, Jo\";12.00;false;10115\n1044;Li Wei;249.99;true;00184\n1045;Omar Haddad;7.25;true;75001\n1046;Sara Lind;31.40;false;11122\n1047;Tom Okoro;88.00;true;\n1048;Eva Novak;19.95;true;11000",
+    );
+    s.csv_json.input.file = Some("orders.csv".into());
 }
 
 /// Opens a tool as if chosen in the sidebar.

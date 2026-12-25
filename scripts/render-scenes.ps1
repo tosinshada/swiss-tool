@@ -45,6 +45,10 @@ $scenes = [ordered]@{
     'jwt-verified'       = '1040x720'
     'jwt-key-dialog'     = '1040x720'
     'jwt-error'          = '1040x720'
+    'jwt-no-signature'   = '1040x720'
+    'jwt-create'         = '1040x720'
+    'jwt-create-weak'    = '1040x720'
+    'jwt-create-key-error' = '1040x720'
     'cert-empty'         = '1040x720'
     'cert-chain'         = '1040x720'
     'cert-extensions'    = '1040x720'
@@ -71,6 +75,18 @@ $scenes = [ordered]@{
     'password-none-chosen' = '1040x720'
     'json-format'        = '1040x720'
     'json-error'         = '1040x720'
+    'json-tree'          = '1040x720'
+    'json-tree-search'   = '1040x720'
+    'csv-to-json'        = '1040x720'
+    'csv-table'          = '1040x720'
+    'csv-error'          = '1040x720'
+    'escape-json'         = '1040x720'
+    'escape-error'        = '1040x720'
+    'xml-format'          = '1040x720'
+    'xml-broken'          = '1040x720'
+    'sql-format'          = '1040x720'
+    'sql-executesql'      = '1040x720'
+    'sql-error'           = '1040x720'
     'yaml-to-json'       = '1040x720'
     'json-yaml-note'     = '1040x720'
     'timestamp-seconds'  = '1040x720'
@@ -89,8 +105,10 @@ $scenes = [ordered]@{
 
 if ($Scale -ne 1) {
     $scaleScenes = 'home-filled', 'settings', 'search-open', 'base64-encode', 'jwt-verified',
-        'jwt-key-dialog', 'cert-chain', 'cert-password', 'keys-rsa', 'qr-make', 'url-parts',
-        'html-encode', 'hash-hmac-match', 'password-default', 'json-format', 'yaml-to-json',
+        'jwt-key-dialog', 'jwt-create', 'jwt-create-key-error', 'cert-chain', 'cert-password', 'keys-rsa', 'qr-make', 'url-parts',
+        'html-encode', 'hash-hmac-match', 'password-default', 'json-format',
+        'json-tree-search', 'csv-table', 'escape-json',
+        'xml-format', 'sql-executesql', 'yaml-to-json',
         'timestamp-seconds', 'number-base', 'uuid-generate', 'regex-groups',
         'compare-side-by-side'
     $sizes = @('1040x720')

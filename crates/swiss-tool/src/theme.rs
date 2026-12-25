@@ -222,6 +222,7 @@ pub mod ty {
 }
 
 /// Everything a view needs to paint: the kit for rune-kit components and the design's tokens.
+#[derive(Clone)]
 pub struct Theme {
     pub k: Kit,
     pub w: Workbench,
@@ -401,6 +402,26 @@ pub mod icons {
         view: 16.0,
         body: r#"<path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
+    pub static CHEVRON_UP: Icon = Icon {
+        name: "swiss-chevron-up",
+        view: 16.0,
+        body: r#"<path d="m3.5 10 4.5-4.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    };
+    pub static CHEVRON_DOWN: Icon = Icon {
+        name: "swiss-chevron-down",
+        view: 16.0,
+        body: r#"<path d="m3.5 6 4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    };
+    pub static EYE: Icon = Icon {
+        name: "swiss-eye",
+        view: 16.0,
+        body: r#"<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.3"/>"#,
+    };
+    pub static EYE_OFF: Icon = Icon {
+        name: "swiss-eye-off",
+        view: 16.0,
+        body: r#"<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m2.75 13.25 10.5-10.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
+    };
     pub static CHECK_CIRCLE: Icon = Icon {
         name: "swiss-check-circle",
         view: 16.0,
@@ -520,6 +541,11 @@ mod tests {
         ] {
             add(format!("{name} on field"), fg, w.field, TEXT);
             add(format!("{name} on card"), fg, w.card, TEXT);
+        }
+
+        // The JSON tree's selected row.
+        for (name, fg) in [("json_key", w.json_key), ("json_string", w.json_string)] {
+            add(format!("{name} on sel"), fg, w.sel, TEXT);
         }
 
         // Regex matches: two accent shades under the text, in the field.

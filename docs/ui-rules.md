@@ -112,7 +112,7 @@ as soon as it is added to `scenes.rs`.
   is light.
 - **Scaling.** At 200% display scale, in the default window and in the smallest (640 × 480),
   no text is cut off or overlaps: long values wrap. The only shortened text is Home's favourite
-  card descriptions, which are shown in full on the tool's page and in the Tools list.
+  card descriptions, which are shown in full on the tool's page and in the Tools list. A table too wide for the window scrolls sideways.
 - **Animation.** With Windows' animation effects off, Rune stops scroll glides and caret
   blinking. Pass `cx.is_reduced_motion()` to any kit component that moves, as the sidebar does.
 
@@ -153,7 +153,7 @@ whose choice the hidden-secret note below follows. These states are new.
 | State | What shows | Scene |
 |---|---|---|
 | Validity banner | Above a decoded token, or as the certificate's status line. An expired or not-yet-valid token gets a warning banner with a clock icon, such as "Expired" and "This token expired 2 hours ago, at …". A token that is current gets no banner. A certificate always shows a status box: "Valid" with "Expires in 41 days, on 28 Jan 2027." on `ok_bg` with a check, or "Expired" or "Not valid yet" on `bad_bg` with an error icon. Dates are in UTC. | `jwt-expired`, `cert-chain` |
-| Signature results | The JWT signature card shows one of five results, as a status: **Signature verified** (`ok_bg`, shield check), **Signature does not match** (`bad_bg`, shield cross, "The token was changed or signed with another key."), **Not checked** (`sel`, key icon, "Add the secret or public key to check the signature"), **Can't check** (`warn_bg`, with the reason) and **Not signed** (`warn_bg`, "The algorithm is none, so anyone could have written this token"). | `jwt-verified`, `jwt-expired`, `jwt-error` |
+| Signature results | The JWT signature card shows one of six results, as a status: **Signature verified** (`ok_bg`, shield check), **Signature does not match** (`bad_bg`, shield cross, "The token was changed or signed with another key."), **Not checked** (`sel`, key icon, "Add the secret or public key to check the signature"), **Can't check** (`warn_bg`, with the reason) **No signature** (`warn_bg`, for a token without its third part) and **Not signed** (`warn_bg`, "The algorithm is none, so anyone could have written this token"). | `jwt-verified`, `jwt-expired`, `jwt-error`, `jwt-no-signature` |
 | Key dialog | A modal dialog labelled "Verification key", with a Secret or Public key choice. A secret field is masked. The key is kept in memory and never saved; Escape closes it and focus returns to Add key. | `jwt-key-dialog` |
 | Hidden secrets | Private keys and secrets show as a card with a "Hidden" status and no text. Show reveals the text in `MONO`; the status changes to "Shown". Leaving the page or making a new key hides it again. Copy works while hidden and uses the expiring secret copy; a note under the cards says when the clipboard clears, following Settings. | `keys-rsa`, `keys-revealed`, `keys-secret` |
 | Password dialog | A modal dialog labelled "Enter the password", saying "{file} is protected. The password is used once to open it and is never saved." A wrong password keeps the dialog open with "That password didn't open the file." as an alert. Escape or Cancel closes it and focus returns to Open file. | `cert-password`, `cert-wrong-password` |
@@ -174,7 +174,7 @@ input, with the output saying "Fix the input to see the result". These states ar
 
 | State | What shows | Scene |
 |---|---|---|
-| Smart paste | Home's first card. Before a paste: "Paste anything (Ctrl+V) to see which tools can use it" and a Paste button. After a paste: "You pasted" with a summary such as "723 characters from the clipboard" or "an image, 300 × 300 pixels", never the content, and Clear. "Suggested tools" lists up to three rows, each with the tool's name, a one-line reason and Open. The best match is tinted `accent_soft`, says "Best match" in the accent and has the primary Open. Unrecognised text says "No tool recognises this text." above Hash; a private key says private keys are not needed by any tool and lists nothing; an empty clipboard says "The clipboard is empty" and keeps any earlier paste. The suggestion count and best match are announced politely. | `home-paste-token`, `home-paste-none` |
+| Smart paste | Home's first card. Before a paste: "Paste anything (Ctrl+V) to see which tools can use it" and a Paste button. After a paste: "You pasted" with a summary such as "723 characters from the clipboard" or "an image, 300 × 300 pixels", never the content, and Clear. "Suggested tools" lists up to three rows, each with the tool's name, a one-line reason and Open. The best match is tinted `accent_soft`, says "Best match" in the accent and has the primary Open. Unrecognised text says "No tool recognises this text." above Hash; a private key says private keys are never suggested to a tool, that one can be pasted into JWT under Create, and lists nothing; an empty clipboard says "The clipboard is empty" and keeps any earlier paste. The suggestion count and best match are announced politely. | `home-paste-token`, `home-paste-none` |
 | Regex highlights | Matches in the test text are tinted in two alternating accent shades so neighbours stay apart; an empty match is a 2-point accent caret. The Matches card lists each match with its line and column and its groups ("(empty)" for an empty group, "did not take part" for one that took no part). Past 1,000 matches the list stops with the note "The first 1,000 matches are listed. The rest are highlighted but not listed."; past 100,000 the highlights stop, with a second note. A pattern error shows the pattern again with a `^` under the character at fault. | `regex-groups`, `regex-lookaround-error` |
 | Hash progress | A file being hashed shows its name and size, a progress bar with "Hashing… 41%", and Cancel. The Hashes card says "Hashing…" until it lands. | `hash-file-working` |
 | Matches | A value in Expected is compared with every result. A match shows "Matches SHA-256." in `ok` with a check under the field, and the matching result is badged "Matches"; no match says so in the text colour with an info icon. Both are announced politely. | `hash-hmac-match` |
@@ -183,6 +183,25 @@ input, with the output saying "Fix the input to see the result". These states ar
 | YAML notes | Under the JSON output, warning lines say what YAML had that JSON cannot keep: comments left out, custom tags ignored, and YAML 1.1 words such as `yes` kept as text. | `json-yaml-note` |
 | Shown passwords | Generated passwords are shown in `MONO`, each with its own Copy. Copy and Copy all use the expiring secret copy, and a note under the list says when the clipboard clears, following Settings. With no kind of character chosen the list says "Choose at least one kind of character" and Generate again and Copy all are disabled. | `password-default`, `password-none-chosen` |
 | Diff marks | Removed lines have a `bad` bar at the left edge and a `bad_bg` tint, added lines an `ok` bar and an added tint; the words that differ within a changed line are tinted more strongly. The summary reads "4 changed · 1 added", changed and removed counts in `bad`, added in `ok`. | `compare-side-by-side`, `compare-inline` |
+
+## States, as built for the developer data tools
+
+String escape, the SQL formatter and the XML formatter follow Base64: options, then input beside
+output, with the `bad_bg` box and Go to error (`escape-json`, `escape-error`, `sql-format`,
+`sql-error`, `xml-format`). JSON formatter's Tree, JWT's Create and CSV ↔ JSON are
+drawn on the canvas's "Data tools" page. These states are new.
+
+| State | What shows | Scene |
+|---|---|---|
+| Expanded call | An `sp_executesql` call becomes its declarations and the query, ready to run, in the output. | `sql-executesql` |
+| Best-effort result | Broken XML still gets an output, formatted as far as it can be read, under a warning that says so. The error and its place stay under the input. | `xml-broken` |
+| Tree | Rows are 26 points tall and indent by 18, in `MONO`: the key in `json_key`, then the value in its syntax colour, or a faint `{2 keys}` or `[2 items]`. A chevron opens a branch, and its children load as it opens. The selected row has `sel` fill and a 3 × 14 accent bar, and its paler colours darken so they stay readable. Its path and Copy path and Copy value are in the bar under the tree and in its context menu. When Expand all would show over 100,000 rows, it opens the levels that fit and a note says so. | `json-tree` |
+| Tree search | The count sits inside the search box: "3 matches" while typing, then "2 of 3" once you go to one, or "No matches". Matching text is marked on `warn_bg`. Enter and Next, or Shift+Enter and Previous, go round the matches, opening the branches that hold them. | `json-tree-search` |
+| Create a token | The payload beside the signing key and the signed token, whose parts have the same colours as in Decode. Notes under the payload say when it expires, or that it never does. While something is missing, the output says what, such as "Add claims and a key to create a token". While an RSA key signs, the last token stays with the status "Signing…". | `jwt-create` |
+| Weak key | A `warn_bg` strip with the length the key has and the length it should have. The token is still made. | `jwt-create-weak` |
+| Signing key | A modal dialog labelled "Signing key". The text is masked, and the mask of a private key is the same for every key, so it does not show its length. Under it, a status with a check describes the key that was read ("P-256 private key"), or with an error icon says what the algorithm needs. Show reveals the text; Done, Escape and leaving the page hide it. There is no Copy. | `jwt-create-key-error` |
+| Table | Rows 29 points tall on `field`, with a fixed row number and header. It scrolls both ways and draws only what is on screen. Ctrl+C copies the selected row. | `csv-table` |
+| CSV | The status names the separator that was found. An error names the row and column. | `csv-to-json`, `csv-error` |
 
 ## Accepted gaps
 
@@ -232,3 +251,13 @@ Approved with the release screens on 19 December 2026:
 - **`faint`, `json_number`** (light) **and the second match shade** (dark) differ slightly from the
   canvas, for the same reason.
 - **Long decoded claims** wrap rather than being cut.
+
+Approved with the developer data tools screens on 25 December 2026:
+
+- **Card sections** have the app's usual gaps and boxed fields, where the canvas divides a card
+  with hairlines.
+- **JWT time notes** are worded as in Decode ("Expires in 1 hour"), as the spec asks, where the
+  canvas gives the date as well.
+- **The masked private key** is one short row of dots, where the canvas fills the box.
+- **The `jwt-create` scenes** use a P-256 key made for each render and a short secret, where the
+  canvas shows a 1024-bit RSA key.

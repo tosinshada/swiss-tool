@@ -243,10 +243,16 @@ fn suggest_is_fast() {
         "key: value\n".repeat(EXAMINED / 11),
         "&amp; %20 ".repeat(EXAMINED / 10),
         "QUJD".repeat(EXAMINED / 4),
+        "a,b,c\n".repeat(EXAMINED / 6),
+        format!("SELECT {}1 FROM t", "a, ".repeat(EXAMINED / 3 - 10)),
+        format!("<a>{}</a>", "<b/>".repeat(EXAMINED / 4 - 2)),
+        format!("\"{}\"", "\\n".repeat(EXAMINED / 2 - 1)),
+        format!("[{}{{}}]", "{\"a\":1},".repeat(EXAMINED / 8 - 1)),
     ];
     for text in &samples {
         let start = std::time::Instant::now();
         let _ = suggest(&Input::Text(text));
+        let _ = detect_csv(&Input::Text(text));
         let took = start.elapsed();
         assert!(
             took.as_millis() < 50,
@@ -255,4 +261,130 @@ fn suggest_is_fast() {
             &text[..12]
         );
     }
+}
+
+fn csv_reason(text: &str) -> Option<(String, Target)> {
+    detect_csv(&Input::Text(text)).map(|m| (m.reason, m.target))
+}
+
+#[test]
+fn a_token_with_no_signature() {
+    let token = fixture("tokens/rs256-test.jwt");
+    let (cut, _) = token.trim().rsplit_once('.').unwrap();
+    for text in [cut.to_owned(), format!("{cut}."), format!("\"{cut}\"")] {
+        assert_eq!(
+            best(&text),
+            ("jwt", "A token with no signature".into()),
+            "{text}"
+        );
+    }
+    assert!(!suggest(&Input::Text("example.com")).recognised());
+}
+
+#[test]
+fn escaped_strings() {
+    assert_eq!(
+        best(r#""{\"a\":\"b\"}""#),
+        ("escape", "An escaped string".into())
+    );
+    assert!(!ids(r#""plain""#).contains(&"escape"));
+    assert!(!ids(r#""a\qb""#).contains(&"escape"));
+}
+
+#[test]
+fn xml_text() {
+    assert_eq!(best("<a>x</a>"), ("xml", "Well-formed XML, 8 bytes".into()));
+    assert_eq!(ids("<a>x &amp; y</a>")[..2], ["xml", "html"]);
+    for text in [
+        "<p>a<br>b</p>",
+        "<b>one</b> two",
+        "< 5",
+        "<div class=x>a</div>",
+    ] {
+        assert!(!ids(text).contains(&"xml"), "{text}");
+    }
+}
+
+#[test]
+fn sql_queries() {
+    for text in [
+        "SELECT id FROM users WHERE id = 1",
+        "select * from [dbo].[Users]",
+        "-- newest\nSELECT u.id, count(*) FROM users u",
+        "/* a */ select distinct name from (select 1) x",
+        "INSERT INTO t (a) VALUES (1)",
+        "UPDATE t SET a = 1",
+        "update u set u.a = 1 from users u",
+        "DELETE FROM t WHERE a = 1",
+        "delete from t;",
+        "CREATE TABLE t (id int)",
+        "CREATE UNIQUE INDEX i ON t (a)",
+        "create table if not exists t (id int)",
+        "ALTER TABLE t ADD c int",
+        "DROP TABLE t",
+        "WITH x AS (SELECT 1) SELECT * FROM x",
+        "with recursive x(n) as (select 1) select n from x",
+        "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE",
+        "DECLARE @id int = 5",
+        "EXEC dbo.GetUser @id = 5",
+    ] {
+        assert_eq!(best(text), ("sql", "A SQL query".into()), "{text}");
+    }
+    for text in [
+        "exec sp_executesql N'SELECT 1'",
+        "EXEC sys.sp_executesql @stmt = N'SELECT 1'",
+    ] {
+        assert_eq!(best(text).1, "An sp_executesql call to expand");
+    }
+}
+
+#[test]
+fn sentences_are_not_sql() {
+    for text in [
+        "Select an item from the list",
+        "Select the best option from our menu",
+        "Select items from the list, then save",
+        "Update the settings and set a password",
+        "Update your profile",
+        "Insert into the slot",
+        "Delete from the list",
+        "Create a table for the report",
+        "Create table reservations online",
+        "With the new version, as (almost) always, comes work",
+        "Drop the table",
+        "Declare your income",
+    ] {
+        assert!(!ids(text).contains(&"sql"), "{text}");
+    }
+}
+
+#[test]
+fn csv_text() {
+    assert_eq!(
+        csv_reason("id,name\n1,Ann\n2,Bo"),
+        Some(("CSV with 2 columns".into(), Target::CsvToJson))
+    );
+    assert!(csv_reason("id;name;price\n1;Ann;2,50").is_some());
+    assert!(csv_reason("a\tb\n1\t2\n3\t4").is_some());
+    for text in [
+        "Hello, world\nGoodbye, moon",
+        "Hello, world\nGoodbye, moon\nSo long, sun",
+        "a,b\n1,2",
+        "colors: red, blue\nsizes: s, m\ncuts: a, b",
+        "1,2\n3,4\n5,6",
+        "id,name\n1,Ann\n2",
+        "int a;\nint b;\nint c;",
+        "",
+    ] {
+        assert_eq!(csv_reason(text), None, "{text:?}");
+    }
+    let rows = format!("[{}]", [r#"{"a":1}"#; 12].join(","));
+    assert_eq!(
+        csv_reason(&rows),
+        Some((
+            "12 objects, to see as a table".into(),
+            Target::JsonToCsvTable
+        ))
+    );
+    assert_eq!(csv_reason("[{\"a\":1},2]"), None);
 }

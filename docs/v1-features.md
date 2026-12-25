@@ -12,7 +12,7 @@ Agreed on 17 December 2026:
 
 | Question | Decision |
 |---|---|
-| Should the JWT tool also create and sign tokens? | No, v1 decodes and verifies |
+| Should the JWT tool also create and sign tokens? | No, v1 decodes and verifies. Changed on 24 December 2026: it now creates and signs too |
 | Should the certificate viewer open password-protected `.pfx` / `.p12` files? | Yes |
 | Should the app sit in the system tray and open with a global shortcut? | No, v1 is a normal window |
 | Is "Swiss Tool" the final name? | Yes |
@@ -63,11 +63,24 @@ The tools marked ★ are the ones you named. They get built first.
 | Regex tester | Highlights matches as you type and lists capture groups. Uses Rust regex syntax, which differs slightly from JavaScript and .NET. |
 | Text compare | Shows differences side by side or inline. |
 
+## Added after version 1
+
+Ranks 1 to 6 of the [feature ideas](feature-ideas.md), built in December 2026. Swiss Tool now has 20 tools. JSON compare was left out, because it is too close to Text compare.
+
+| Tool | What it does |
+|---|---|
+| String escape | Escapes and unescapes text for JSON, C#, JavaScript, SQL, CSV and regex, with a choice of line ending. |
+| JSON formatter: Tree | Shows JSON as a tree: expand and collapse all, search keys and values, and copy a value or its path. A document with a million values opens at its first level only. |
+| JWT: Create | Builds a token from claims and signs it with a secret or private key, for the 12 algorithms the tool verifies. Warns about short keys. Decode also reads tokens with no signature or with quotes around them. |
+| SQL formatter | Formats and minifies queries for the main dialects, and expands `sp_executesql` calls into SQL you can run. |
+| CSV ↔ JSON | Converts both ways, with a choice of separator, and shows the rows as a table. |
+| XML formatter | Formats, minifies and checks XML, pointing to the line of an error, and still formats what it can when the XML is broken. |
+
 ## How the app works
 
 - **Favourites:** every tool page has a star beside its title that adds it to Favourites. The star is an addition to the approved design, made in step 3.
 - **Finding a tool:** the sidebar has links to Home, Favourites, Recent and Settings, then the tools in folders grouped as above. The search button or `Ctrl+K` opens a search box over the app, with quick actions, recent tools, and tabs to narrow the results.
-- **Smart paste:** paste anything on the home screen (`Ctrl+V` or the Paste button) and the app suggests up to three tools, best match first, each with a one-line reason, such as JWT for a token, then Base64 to decode each part, then Hash. Open takes you to the tool with the pasted text already in its input, replacing what was there; an image opens in QR code's Read mode. Text no tool recognises is offered to Hash. A private key gets no suggestion, since no tool needs one. Home shows only a summary of what you pasted ("723 characters from the clipboard"), never the content, and drops it when you leave Home. It reads the clipboard only when you paste: never when Home opens or the window regains focus.
+- **Smart paste:** paste anything on the home screen (`Ctrl+V` or the Paste button) and the app suggests up to three tools, best match first, each with a one-line reason, such as JWT for a token, then Base64 to decode each part, then Hash. Open takes you to the tool with the pasted text already in its input, replacing what was there; an image opens in QR code's Read mode. Text no tool recognises is offered to Hash. A private key is never suggested to a tool; the page says it can be pasted into JWT under Create. Home shows only a summary of what you pasted ("723 characters from the clipboard"), never the content, and drops it when you leave Home. It reads the clipboard only when you paste: never when Home opens or the window regains focus.
 - **Live results:** output updates as you type. Slow work, such as RSA keys and large files, runs in the background.
 - **Input and output:** every tool supports paste and copy. Tools that take files also accept drag and drop.
 - **Errors:** invalid input gets a short explanation beside the field, and your input stays in place.
@@ -78,7 +91,7 @@ The tools marked ★ are the ones you named. They get built first.
 ## Privacy rules
 
 - The app makes no network requests.
-- It saves only settings (theme, open sidebar groups, sidebar width, and when to clear copied secrets), favourites, recent tools (the tool's ID and when you opened it) and window position. Tool inputs and outputs are never saved unless you export them. Tests check that text typed into Base64, text pasted on Home and generated passwords never reach the settings file.
+- It saves only settings (theme, open sidebar groups, sidebar width, and when to clear copied secrets), favourites, recent tools (the tool's ID and when you opened it) and window position. Tool inputs and outputs are never saved unless you export them. Tests check that text typed into Base64, text pasted on Home, generated passwords, and the signing keys, claims and tokens of JWT's Create never reach the settings file.
 - Passwords for `.pfx` files are used once to open the file and never saved.
 - Private keys and secrets are hidden until you reveal them, and are copied using Rune's expiring clipboard option. Generated passwords are shown, as you chose, but are copied the same expiring way and dropped when you leave the page.
 
@@ -86,10 +99,10 @@ The tools marked ★ are the ones you named. They get built first.
 
 **Next candidates:**
 
-- JWT signing and certificate signing requests
+- Certificate signing requests
 - System tray and global shortcut
-- XML and SQL formatters, JSONPath tester, CSV ↔ JSON
-- GZip, string escaping, text case and statistics
+- JSONPath tester
+- GZip, text case and statistics
 - Cron expressions, Markdown preview, image conversion, colour tools, lorem ipsum
 
 **Further out:** fetching a certificate from a live site (this needs network access), plugins, a command-line version, auto-update, and macOS or Linux releases. Rune supports both systems, so we should avoid Windows-only code where we can.

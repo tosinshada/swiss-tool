@@ -144,3 +144,83 @@ fn openssh_keys_pass_ssh_keygen() {
         assert!(listed.trim_end().ends_with(kind), "{name}: {listed}");
     }
 }
+
+/// Creates tokens and has OpenSSL (RS, PS, ES and EdDSA) and Python's `hmac` (HS) check them, so
+/// signing is not only checked by this app's own verifying.
+#[test]
+#[ignore = "needs OpenSSL and Python on PATH"]
+fn created_tokens_pass_openssl_and_python() {
+    use swiss_core::base64::{Alphabet, decode};
+    use swiss_core::jwt::{self, SecretEncoding};
+
+    let dir = Scratch::new("jwt");
+    let openssl = tool("OPENSSL", "openssl");
+    let python = tool("PYTHON", "python");
+    let claims = jwt::claims(r#"{"sub": "test", "iat": 1797532200}"#).unwrap();
+    let secret = "a secret of more than sixty-four bytes, so that it suits every HS algorithm";
+    let pairs = pairs();
+    for alg in jwt::ALGORITHMS {
+        let bits = &alg[2..];
+        let pair = pairs.iter().find(|p| match &alg[..2] {
+            "RS" | "PS" => p.kind() == KeyType::Rsa,
+            "ES" => p.kind() == KeyType::Ec && p.bits().to_string() == bits,
+            "Ed" => p.kind() == KeyType::Ed25519,
+            _ => false,
+        });
+        let text = match pair {
+            Some(pair) => pair.private_text(Format::Pem).unwrap().to_string(),
+            None => secret.to_owned(),
+        };
+        let key = jwt::read_signing_key(alg, &text, SecretEncoding::Text).unwrap();
+        let token = jwt::create(alg, "JWT", "", &claims, &key).unwrap();
+        let (input, signature) = token.rsplit_once('.').unwrap();
+        let input_path = dir.write(&format!("{alg}.txt"), input);
+        let Some(pair) = pair else {
+            let script = "import base64,hashlib,hmac,sys;d=open(sys.argv[3],'rb').read();\
+                s=hmac.new(sys.argv[2].encode(),d,getattr(hashlib,'sha'+sys.argv[1])).digest();\
+                print(base64.urlsafe_b64encode(s).decode().rstrip('='))";
+            let made = run(&python, &["-c", script, bits, secret], &input_path);
+            assert_eq!(made.trim(), signature, "{alg}");
+            continue;
+        };
+        let mut raw = decode(signature, Alphabet::UrlSafe).unwrap();
+        if alg.starts_with("ES") {
+            raw = der_signature(&raw);
+        }
+        let signature_path = dir.0.join(format!("{alg}.sig"));
+        std::fs::write(&signature_path, raw).unwrap();
+        let public = dir.write(
+            &format!("{alg}.pub.pem"),
+            &pair.public_text(Format::Pem).unwrap(),
+        );
+        let (public, signature_path) = (public.to_str().unwrap(), signature_path.to_str().unwrap());
+        let digest = format!("sha{bits}");
+        let mut args = vec!["pkeyutl", "-verify", "-pubin", "-inkey", public];
+        args.extend(["-sigfile", signature_path, "-rawin"]);
+        if alg != "EdDSA" {
+            args.extend(["-digest", &digest]);
+        }
+        if alg.starts_with("PS") {
+            args.extend(["-pkeyopt", "rsa_padding_mode:pss"]);
+            args.extend(["-pkeyopt", "rsa_pss_saltlen:digest"]);
+        }
+        args.push("-in");
+        let said = run(&openssl, &args, &input_path);
+        assert!(said.contains("Verified Successfully"), "{alg}: {said}");
+    }
+}
+
+/// OpenSSL reads ECDSA signatures as DER: a sequence of two integers.
+fn der_signature(raw: &[u8]) -> Vec<u8> {
+    let integer = |half: &[u8]| {
+        let start = half.iter().position(|b| *b != 0).unwrap_or(half.len() - 1);
+        let mut value = half[start..].to_vec();
+        if value[0] >= 0x80 {
+            value.insert(0, 0);
+        }
+        [vec![2, value.len() as u8], value].concat()
+    };
+    let (r, s) = raw.split_at(raw.len() / 2);
+    let body = [integer(r), integer(s)].concat();
+    [vec![0x30, body.len() as u8], body].concat()
+}

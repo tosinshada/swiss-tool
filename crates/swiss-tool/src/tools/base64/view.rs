@@ -347,7 +347,7 @@ fn result_box(b: &Base64, done: &Done, image_failed: bool, t: &Theme) -> El {
     match (&done.kind, &done.display) {
         (_, Some(display)) => {
             let json = matches!(done.kind, Kind::Decoded(Content::Text { json: true }));
-            let theme = ui::syntax_theme(t);
+            let theme = ui::syntax_theme(None, t);
             let mut view = CodeView::new(display)
                 .key("base64-output-text")
                 .label("Output")

@@ -39,7 +39,7 @@ Choosing a tool in the sidebar, on Home, on the Favourites or Recent page, in se
 - **THEN** the typed input and its output are still shown
 
 #### Scenario: Every tool is built
-- **WHEN** the user opens each of the 16 tools in the sidebar in turn
+- **WHEN** the user opens each of the 20 tools in the sidebar in turn
 - **THEN** each one shows its own working page, and none shows a note that the tool arrives in a later build
 
 ### Requirement: Tool page header

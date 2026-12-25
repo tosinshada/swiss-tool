@@ -1,4 +1,5 @@
 use super::*;
+use crate::State;
 use crate::tests::{TempDir, click, tool_page, tree, typed, wait_for};
 
 const ORIGINAL: &str = "{\n  \"Logging\": {\n    \"LogLevel\": {\n      \"Default\": \"Information\",\n    }\n  }\n}\n";

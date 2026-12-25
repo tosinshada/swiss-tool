@@ -167,7 +167,8 @@ fn a_private_key_suggests_nothing() {
     click(&mut rt, "home-paste-button");
     wait_for(&mut rt, |s| s.smart_paste.pasted.is_some());
     assert!(suggested(&rt).is_empty());
-    assert!(tree(&rt).contains("This is a private key."));
+    assert!(tree(&rt).contains("Private keys are never suggested to a tool."));
+    assert!(tree(&rt).contains("paste it into JWT, under Create"));
 }
 
 #[test]
@@ -314,6 +315,7 @@ fn pasted_text_is_never_saved() {
 
 #[test]
 fn every_tool_opens_its_own_page() {
+    assert_eq!(swiss_core::catalog::TOOLS.len(), 20);
     for t in swiss_core::catalog::TOOLS.iter() {
         let rt = crate::tests::tool_page(t.id, |_| {});
         let shown = tree(&rt);
@@ -325,4 +327,94 @@ fn every_tool_opens_its_own_page() {
         assert!(shown.contains(t.name), "{} shows its name", t.id);
         assert!(rt.find("not-built").is_none());
     }
+}
+
+/// Pastes `text` on Home, checks that `id` is the best match, and opens it.
+fn opened(state: State, id: &str, text: &str) -> Runtime<State> {
+    let mut rt = runtime_with(state, crate::WINDOW, false);
+    pasted(&mut rt, ClipboardContent::new(text));
+    assert_eq!(suggested(&rt)[0], (id, true), "{text}");
+    click(&mut rt, &format!("home-suggestion-{id}-open"));
+    assert_eq!(rt.state.page, Page::Tool(tool(id)));
+    rt
+}
+
+#[test]
+fn open_string_escape() {
+    let rt = opened(State::default(), "escape", r#""a\nb \"c\"""#);
+    assert_eq!(rt.state.escape.output(), Some("a\nb \"c\""));
+}
+
+#[test]
+fn open_xml() {
+    let rt = opened(State::default(), "xml", "<a><b>x &amp; y</b></a>");
+    assert_eq!(rt.state.xml.output(), Some("<a>\n  <b>x &amp; y</b>\n</a>"));
+}
+
+#[test]
+fn open_a_query_keeps_the_dialect() {
+    use swiss_core::sql::Dialect;
+    let mut state = State::default();
+    state
+        .sql
+        .set_options(|o| o.format.dialect = Dialect::PostgreSql);
+    let rt = opened(state, "sql", "SELECT id FROM users WHERE id = 1");
+    assert_eq!(rt.state.sql.options.format.dialect, Dialect::PostgreSql);
+    assert_eq!(
+        rt.state.sql.output(),
+        Some("SELECT\n  id\nFROM\n  users\nWHERE\n  id = 1")
+    );
+}
+
+#[test]
+fn open_an_sp_executesql_call_expands_it() {
+    let mut state = State::default();
+    state.sql.set_options(|o| o.expand = false);
+    let rt = opened(
+        state,
+        "sql",
+        "exec sp_executesql N'SELECT * FROM Users WHERE Id = @id',N'@id int',@id=5",
+    );
+    let output = rt.state.sql.output().unwrap();
+    assert!(output.contains("@id int = 5"), "{output}");
+    assert!(!output.contains("sp_executesql"), "{output}");
+}
+
+fn converted(c: &crate::tools::csv_json::CsvJson) -> &str {
+    match &c.outcome {
+        crate::tools::csv_json::Outcome::Done { converted, .. } => &converted.text,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn open_a_csv_export() {
+    let rt = opened(State::default(), "csv-json", "id,name\n1,Ann\n2,Bo");
+    let c = &rt.state.csv_json;
+    assert_eq!(c.input.edit.text, "id,name\n1,Ann\n2,Bo");
+    assert!(converted(c).contains("\"name\": \"Ann\""));
+}
+
+#[test]
+fn open_an_array_of_objects_as_a_table() {
+    use crate::tools::csv_json::View;
+    let text = r#"[{"id": 1, "name": "Ann"}, {"id": 2, "name": "Bo"}]"#;
+    let mut rt = runtime_with(State::default(), crate::WINDOW, false);
+    pasted(&mut rt, ClipboardContent::new(text));
+    assert_eq!(
+        suggested(&rt),
+        [("json", true), ("json-yaml", false), ("csv-json", false)]
+    );
+    click(&mut rt, "home-suggestion-csv-json-open");
+    let c = &rt.state.csv_json;
+    assert_eq!(c.view, View::Table);
+    assert_eq!(converted(c), "id,name\r\n1,Ann\r\n2,Bo\r\n");
+    assert!(tree(&rt).contains("Ann"));
+}
+
+#[test]
+fn open_a_token_with_no_signature() {
+    let two: Vec<&str> = TOKEN.trim().split('.').take(2).collect();
+    let rt = opened(State::default(), "jwt", &two.join("."));
+    assert!(tree(&rt).contains("No signature"));
 }

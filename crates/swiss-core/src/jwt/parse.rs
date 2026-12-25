@@ -30,7 +30,7 @@ impl Part {
 pub struct Token {
     /// The token without whitespace or `Bearer `.
     pub compact: String,
-    /// Where each part sits in [`Self::compact`].
+    /// Where each part sits in [`Self::compact`]. A missing signature is an empty range at the end.
     pub parts: [Range<usize>; 3],
     pub header: Value,
     pub payload: Value,
@@ -79,7 +79,7 @@ impl Token {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ParseError {
     Empty,
-    /// Not three parts. `found` counts the parts.
+    /// Not two or three parts. `found` counts the parts.
     PartCount {
         found: usize,
     },
@@ -142,17 +142,31 @@ fn count_word(n: usize) -> String {
         .map_or_else(|| n.to_string(), |w| (*w).to_owned())
 }
 
-/// The token in `input` without spaces, tabs, line breaks or a leading `Bearer `.
+/// The token in `input` without spaces, tabs, line breaks, a leading `Bearer ` or matching
+/// quotes around it.
 pub fn clean(input: &str) -> String {
-    let trimmed = input.trim_start();
-    let rest = match trimmed.get(..7) {
-        Some(prefix) if prefix.eq_ignore_ascii_case("bearer ") => &trimmed[7..],
-        _ => trimmed,
-    };
+    let mut rest = input.trim();
+    loop {
+        let before = rest;
+        if let Some(prefix) = rest.get(..7)
+            && prefix.eq_ignore_ascii_case("bearer ")
+        {
+            rest = rest[7..].trim();
+        }
+        for quote in ["\\\"", "\"", "'", "`"] {
+            if let Some(inner) = rest.strip_prefix(quote).and_then(|r| r.strip_suffix(quote)) {
+                rest = inner.trim();
+                break;
+            }
+        }
+        if rest == before {
+            break;
+        }
+    }
     rest.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// Decodes a token, ignoring whitespace and a leading `Bearer `.
+/// Decodes a token, ignoring what [`clean`] removes. Two parts are a token with no signature.
 pub fn parse(input: &str) -> Result<Token, ParseError> {
     let compact = clean(input);
     if compact.is_empty() {
@@ -160,7 +174,7 @@ pub fn parse(input: &str) -> Result<Token, ParseError> {
     }
     let pieces: Vec<&str> = compact.split('.').collect();
     match pieces.len() {
-        3 => {}
+        2 | 3 => {}
         5 => return Err(ParseError::Encrypted),
         found => return Err(ParseError::PartCount { found }),
     }
@@ -170,7 +184,9 @@ pub fn parse(input: &str) -> Result<Token, ParseError> {
         ranges.push(start..start + piece.len());
         start += piece.len() + 1;
     }
-    let parts: [Range<usize>; 3] = [ranges[0].clone(), ranges[1].clone(), ranges[2].clone()];
+    let end = compact.len();
+    let signature = ranges.get(2).cloned().unwrap_or(end..end);
+    let parts: [Range<usize>; 3] = [ranges[0].clone(), ranges[1].clone(), signature];
     let decode = |part: Part, range: &Range<usize>| decode_part(&compact, part, range);
     let header = decode(Part::Header, &parts[0])?;
     let payload = decode(Part::Payload, &parts[1])?;

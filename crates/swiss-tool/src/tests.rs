@@ -79,6 +79,22 @@ pub(crate) fn tree(rt: &Runtime<State>) -> String {
     rt.accessibility_json().to_string()
 }
 
+/// What `act` puts on the clipboard.
+pub(crate) fn copied_by(rt: &mut Runtime<State>, act: impl FnOnce(&mut Runtime<State>)) -> String {
+    let board = rune::clipboard::memory();
+    rt.use_clipboard(&board);
+    act(rt);
+    for _ in 0..5 {
+        rt.frame(0.016);
+    }
+    board
+        .text()
+        .as_deref()
+        .map(String::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
 pub(crate) fn runtime(dark: bool) -> Runtime<State> {
     runtime_with(State::default(), WINDOW, dark)
 }

@@ -94,7 +94,7 @@ const fn tool(
     }
 }
 
-pub static TOOLS: [Tool; 16] = [
+pub static TOOLS: [Tool; 20] = [
     tool(
         "base64",
         "Base64",
@@ -119,6 +119,20 @@ pub static TOOLS: [Tool; 16] = [
         &["entities", "escape", "unescape", "amp"],
     )
     .detect(crate::paste::detect_html),
+    tool(
+        "escape",
+        "String escape",
+        Group::EncodeDecode,
+        "Escape and unescape strings for code",
+        &[
+            "unescape",
+            "quote",
+            "backslash",
+            "string literal",
+            "stringify",
+        ],
+    )
+    .detect(crate::paste::detect_escape),
     tool(
         "jwt",
         "JWT",
@@ -185,6 +199,37 @@ pub static TOOLS: [Tool; 16] = [
         &["yaml", "yml", "convert"],
     )
     .detect(crate::paste::detect_json_yaml),
+    tool(
+        "csv-json",
+        "CSV ↔ JSON",
+        Group::DataConversion,
+        "Convert between CSV and JSON",
+        &["csv", "table", "spreadsheet", "excel", "tsv", "convert"],
+    )
+    .detect(crate::paste::detect_csv),
+    tool(
+        "xml",
+        "XML formatter",
+        Group::DataConversion,
+        "Format, minify and check XML",
+        &["format", "pretty", "minify", "validate", "beautify", "soap"],
+    )
+    .detect(crate::paste::detect_xml),
+    tool(
+        "sql",
+        "SQL formatter",
+        Group::DataConversion,
+        "Format and minify SQL",
+        &[
+            "format",
+            "pretty",
+            "query",
+            "beautify",
+            "sp_executesql",
+            "minify",
+        ],
+    )
+    .detect(crate::paste::detect_sql),
     tool(
         "timestamp",
         "Date and timestamp",

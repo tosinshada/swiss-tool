@@ -6,7 +6,7 @@ use rune_kit::CodeEditor;
 use swiss_core::catalog::Tool;
 use swiss_core::jwt::{self, KeyKind, Outcome, ParseError, SecretEncoding, Token};
 
-use super::{Copied, Jwt};
+use super::{Copied, Jwt, Mode, create_view};
 use crate::State;
 use crate::pages::favourite_button;
 use crate::theme::{Theme, icons, ty};
@@ -23,9 +23,48 @@ pub fn page(
     t: &Theme,
     main_width: f32,
     overlays: &mut Vec<El>,
-) -> El {
+) -> (El, bool) {
     let j = &s.jwt;
     let now = s.clock.now();
+    let create = j.mode == Mode::Create;
+    let mode = ui::segmented(
+        "jwt-mode",
+        "Mode",
+        &["Decode", "Create"],
+        create as usize,
+        |s, i, _| s.jwt.set_mode([Mode::Decode, Mode::Create][i]),
+        t,
+    );
+    let header = |trailing| {
+        ui::page_header(
+            "JWT",
+            "Decode a token, or create and sign one. Everything stays on this PC.",
+            Some(trailing),
+            t,
+        )
+    };
+    if create {
+        let options = row()
+            .key("jwt-options")
+            .w_full()
+            .flex_wrap()
+            .items_end()
+            .gap(12.0)
+            .child(mode)
+            .children(create_view::options(&j.create, t, overlays));
+        let (cards, scrolls) = create_view::cards(&j.create, now, t, main_width, overlays);
+        let mut page = col()
+            .key("jwt")
+            .w_full()
+            .gap(14.0)
+            .child(header(favourite_button(s, tool, t)))
+            .child(options)
+            .child(cards);
+        if !scrolls {
+            page = page.h_full();
+        }
+        return (page, scrolls);
+    }
     let trailing = row()
         .gap(8.0)
         .items_center()
@@ -49,12 +88,8 @@ pub fn page(
         .key("jwt")
         .w_full()
         .gap(14.0)
-        .child(ui::page_header(
-            "JWT",
-            "Decode a token and check its signature. Nothing leaves this PC.",
-            Some(trailing),
-            t,
-        ))
+        .child(header(trailing))
+        .child(row().child(mode))
         .child(token_card(j, t));
 
     match &j.decoded {
@@ -115,7 +150,7 @@ pub fn page(
     if j.dialog_open {
         overlays.push(key_dialog(j, t, main_width));
     }
-    page
+    (page, true)
 }
 
 fn card(key: &str, label: &str, t: &Theme) -> El {
@@ -176,12 +211,11 @@ fn copy_button(key: &str, label: &str, which: Copied, j: &Jwt, enabled: bool, t:
 // The token.
 
 /// The colours of the token's parts over the text as typed, whitespace and all.
-fn part_spans(text: &str, header: Color, dot: Color, signature: Color) -> Vec<Span> {
-    let offset = text.len() - text.trim_start().len()
-        + match text.trim_start().get(..7) {
-            Some(p) if p.eq_ignore_ascii_case("bearer ") => 7,
-            _ => 0,
-        };
+pub(super) fn part_spans(text: &str, header: Color, dot: Color, signature: Color) -> Vec<Span> {
+    // Past any quotes and `Bearer `, which are not part of the token.
+    let compact = jwt::clean(text);
+    let start: String = compact.chars().take(4).collect();
+    let offset = text.find(&start).unwrap_or(0);
     let mut spans = Vec::new();
     let mut part = 0;
     for (i, ch) in text.char_indices().skip_while(|(i, _)| *i < offset) {
@@ -209,8 +243,9 @@ fn token_card(j: &Jwt, t: &Theme) -> El {
         Ok(token) => {
             let n = token.compact.chars().count();
             format!(
-                "{n} {} · 3 parts",
-                if n == 1 { "character" } else { "characters" }
+                "{n} {} · {} parts",
+                if n == 1 { "character" } else { "characters" },
+                token.compact.split('.').filter(|p| !p.is_empty()).count()
             )
         }
         Err(_) if raw.trim().is_empty() => String::new(),
@@ -369,7 +404,9 @@ fn signature_card(j: &Jwt, t: &Theme) -> El {
         Outcome::Verified { .. } => (&icons::SHIELD_CHECK, w.ok, w.ok_bg),
         Outcome::Mismatch { .. } => (&icons::SHIELD_X, w.bad, w.bad_bg),
         Outcome::NotChecked { .. } => (&icons::KEY, w.muted, w.sel),
-        Outcome::CantCheck(_) | Outcome::NotSigned => (&icons::WARNING, w.warn_icon, w.warn_bg),
+        Outcome::CantCheck(_) | Outcome::NoSignature | Outcome::NotSigned => {
+            (&icons::WARNING, w.warn_icon, w.warn_bg)
+        }
     };
     let (title, explanation) = match decoded {
         Some(_) => (j.outcome.title().to_owned(), j.outcome.explanation()),
@@ -407,8 +444,8 @@ fn signature_card(j: &Jwt, t: &Theme) -> El {
                 .child(icon(glyph, 16.0).color(tint)),
         )
         .child(result);
-    // An unsigned token has nothing to check with.
-    if j.outcome != Outcome::NotSigned || decoded.is_none() {
+    // An unsigned token has nothing to check.
+    if !matches!(j.outcome, Outcome::NoSignature | Outcome::NotSigned) || decoded.is_none() {
         card = card
             .child(key_kind_choice("jwt-key-kind", j, t))
             .child(ui::button(

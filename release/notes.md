@@ -1,4 +1,13 @@
-Swiss Tool is a set of everyday developer tools for Windows that work entirely offline: Base64, JWT, certificates, keys, hashes, passwords, QR codes, JSON and YAML, timestamps, regular expressions and more.
+Swiss Tool is a set of everyday developer tools for Windows that work entirely offline: Base64, JWT, certificates, keys, hashes, passwords, QR codes, JSON, YAML, CSV, XML and SQL, timestamps, regular expressions and more.
+
+## New tools
+
+- **String escape** turns text into an escaped string and back, for JSON, C#, JavaScript, SQL, CSV and regex.
+- **JSON formatter** has a Tree view: browse, search, and copy the path to a value.
+- **JWT** can create and sign tokens, and reads tokens with no signature or with quotes around them. Your key stays in memory and is never saved.
+- **SQL formatter** formats and minifies queries, and expands `sp_executesql` calls.
+- **CSV ↔ JSON** converts both ways and shows the rows as a table.
+- **XML formatter** formats, minifies and checks XML, and formats what it can when the XML is broken.
 
 ## Which download
 

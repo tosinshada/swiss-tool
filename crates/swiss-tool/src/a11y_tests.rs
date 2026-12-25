@@ -447,6 +447,8 @@ pub(crate) const SCALE_SCENES: &[&str] = &[
     "base64-encode",
     "jwt-verified",
     "jwt-key-dialog",
+    "jwt-create",
+    "jwt-create-key-error",
     "cert-chain",
     "cert-password",
     "keys-rsa",
@@ -456,6 +458,11 @@ pub(crate) const SCALE_SCENES: &[&str] = &[
     "hash-hmac-match",
     "password-default",
     "json-format",
+    "json-tree-search",
+    "csv-table",
+    "escape-json",
+    "xml-format",
+    "sql-executesql",
     "yaml-to-json",
     "timestamp-seconds",
     "number-base",
@@ -483,11 +490,11 @@ fn scene_scaled(name: &str, size: (f32, f32), scale: f32) -> Runtime<State> {
     rt
 }
 
-/// Paths of text that is shortened by design, with where its full text is.
-const CUT_ON_PURPOSE: &[&str] = &[
+/// Text that is shortened by design, as parts that its path holds, with where its full text is.
+const CUT_ON_PURPOSE: &[&[&str]] = &[
     // Home's favourite cards clamp a tool's description; the tool's own page and the Tools
     // list show it whole, and the card's accessible name is the full text.
-    "home-favourite-",
+    &["home-favourite-"],
 ];
 
 /// Text that does not fit: wider than its own box without wrapping or truncating on purpose,
@@ -521,8 +528,12 @@ fn clipped_text(rt: &Runtime<State>) -> Vec<String> {
             }
             // Text that truncates on purpose may be cut only where its full text is shown
             // elsewhere (see `CUT_ON_PURPOSE`).
-            if e.text_cut && !CUT_ON_PURPOSE.iter().any(|p| e.path.contains(p)) {
-                return Some(format!("{name}: cut short"));
+            if e.text_cut
+                && !CUT_ON_PURPOSE
+                    .iter()
+                    .any(|parts| parts.iter().all(|p| e.path.contains(p)))
+            {
+                return Some(format!("{name}: cut short ({})", e.path));
             }
             let cut_sideways = vh > 0.0 && (vx > x + SLACK || vx + vw < x + w - SLACK);
             if cut_sideways && !scrolls_sideways(e.parent) {
@@ -557,7 +568,7 @@ fn no_text_is_clipped_at_200_percent() {
 #[test]
 #[ignore = "prints the Tab order of one scene, for writing checks"]
 fn dump_tab_order() {
-    let name = std::env::var("SCENE").unwrap_or_else(|_| "home".into());
+    let name = std::env::var("SCENE").unwrap_or_else(|_| "settings".into());
     let mut rt = scene(&name, false);
     for e in rt.elements().iter().filter(|e| e.focusable) {
         println!(

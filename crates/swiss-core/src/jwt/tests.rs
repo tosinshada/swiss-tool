@@ -89,11 +89,11 @@ fn empty_input() {
 
 #[test]
 fn wrong_number_of_parts() {
-    let err = parse("abc.def").unwrap_err();
-    assert_eq!(err, ParseError::PartCount { found: 2 });
+    let err = parse("a.b.c.d").unwrap_err();
+    assert_eq!(err, ParseError::PartCount { found: 4 });
     assert_eq!(
         err.to_string(),
-        "A token has three parts separated by dots. This input has two."
+        "A token has three parts separated by dots. This input has four."
     );
     assert_eq!(
         parse("abc").unwrap_err(),
@@ -622,5 +622,47 @@ fn no_key_yet() {
     assert_eq!(
         Algorithm::from_alg(t.alg()).unwrap().key_kind(),
         Some(KeyKind::PublicKey)
+    );
+}
+
+#[test]
+fn quotes_around_a_token_are_ignored() {
+    let text = fixture("tokens/rs256-test.jwt");
+    let plain = clean(&text);
+    for quoted in [
+        format!("\"{plain}\""),
+        format!("'{plain}'"),
+        format!(" `{plain}` \n"),
+        format!("\\\"{plain}\\\""),
+        format!("\"Bearer {plain}\""),
+        format!("bearer \"{plain}\""),
+    ] {
+        assert_eq!(clean(&quoted), plain, "{quoted}");
+    }
+    // Only matching quotes, so the error can name what is left.
+    assert!(clean(&format!("\"{plain}'")).starts_with('"'));
+}
+
+#[test]
+fn a_token_without_its_signature() {
+    let full = clean(&fixture("tokens/rs256-test.jwt"));
+    let (cut, _) = full.rsplit_once('.').unwrap();
+    let whole = parse(&full).unwrap();
+    for text in [cut.to_owned(), format!("{cut}.")] {
+        let t = parse(&text).unwrap();
+        assert_eq!((&t.header, &t.payload), (&whole.header, &whole.payload));
+        assert_eq!(t.signing_input(), cut);
+        assert!(t.compact[t.parts[2].clone()].is_empty());
+        let outcome = with_public(&t, "keys/rsa-2048-test.pub.pem");
+        assert_eq!(outcome, Outcome::NoSignature);
+        assert_eq!(outcome.title(), "No signature");
+    }
+    let unsigned = made(r#"{"alg":"none"}"#, "{}");
+    let unsigned = unsigned
+        .trim_end_matches(|c| c != '.')
+        .trim_end_matches('.');
+    assert_eq!(
+        with_secret(&parse(unsigned).unwrap(), "x"),
+        Outcome::NotSigned
     );
 }

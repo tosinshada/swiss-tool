@@ -1,25 +1,37 @@
-//! The JWT tool: decode a token, show its claims with readable times, and check its signature.
+//! The JWT tool: decode a token, show its claims with readable times and check its signature, or
+//! create and sign one.
 //!
 //! Everything is worked out as the person types; tokens and keys are small. The token, secret and
 //! public key are held in memory only, for as long as the app is open.
 
+pub mod create;
+mod create_view;
 mod view;
 
 pub use view::page;
 
 use std::time::Duration;
 
-use rune::{ClipboardContent, LiveRegion, TextEdit, Tx};
+use rune::rune_json::Value;
+use rune::{ClipboardContent, LiveRegion, TextEdit, Tx, Waker};
 use swiss_core::jwt::{
     self, Algorithm, KeyInput, KeyKind, Outcome, ParseError, SecretEncoding, Token,
 };
 
+use self::create::Create;
 use crate::State;
 use crate::clock::REFRESH;
 use crate::ui::json_lines;
 
 /// How long a Copy button says Copied.
 const COPIED_FOR: f64 = 2.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Decode,
+    Create,
+}
 
 /// Which Copy button last copied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +42,8 @@ pub enum Copied {
 }
 
 pub struct Jwt {
+    pub mode: Mode,
+    pub create: Create,
     pub input: TextEdit,
     /// The decoded token, or why the input is not one.
     pub decoded: Result<Token, ParseError>,
@@ -58,6 +72,8 @@ impl Default for Jwt {
         let mut secret = TextEdit::default();
         secret.set_secure(true);
         Jwt {
+            mode: Mode::Decode,
+            create: Create::default(),
             input: TextEdit::default(),
             decoded: Err(ParseError::Empty),
             key_kind: KeyKind::Secret,
@@ -75,6 +91,15 @@ impl Default for Jwt {
 }
 
 impl Jwt {
+    pub fn setup(&mut self, waker: Waker) {
+        self.create.set_waker(waker);
+    }
+
+    pub fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+        self.create.hide();
+    }
+
     /// Decodes the input again and checks the signature. Called after every edit.
     pub fn recompute(&mut self) {
         self.copied = None;
@@ -140,12 +165,12 @@ impl Jwt {
         self.recompute();
     }
 
-    /// Empties the token. The key stays, so the next token can be checked with it.
     /// Takes a token or a public key handed over by smart paste.
     pub fn receive(&mut self, handoff: crate::handoff::Handoff) {
         let crate::handoff::Handoff::Text { text, .. } = handoff else {
             return;
         };
+        self.set_mode(Mode::Decode);
         if swiss_core::jwt::parse(&text).is_ok() || !looks_like_key(&text) {
             self.set_text(&text);
         } else {
@@ -157,6 +182,7 @@ impl Jwt {
         }
     }
 
+    /// Empties the token. The key stays, so the next token can be checked with it.
     pub fn clear(&mut self) {
         self.input.replace_text("");
         self.note = None;
@@ -175,19 +201,18 @@ impl Jwt {
         self.recheck();
     }
 
-    /// Whether the token has a time claim, so its notes go stale.
+    /// Whether the mode shows a time claim, so its notes go stale.
     pub fn has_time_claims(&self) -> bool {
-        self.decoded.as_ref().is_ok_and(|t| {
-            ["iat", "nbf", "exp"]
-                .iter()
-                .any(|c| t.payload.get(c).is_some())
-        })
+        match self.mode {
+            Mode::Decode => matches!(&self.decoded, Ok(t) if has_time_claims(&t.payload)),
+            Mode::Create => self.create.has_time_claims(),
+        }
     }
 
     /// Ends Copied, and redraws every [`REFRESH`] while relative times are shown. Returns whether
     /// anything changed.
     pub fn poll(&mut self, showing: bool, clock: f64, tx: &mut Tx) -> bool {
-        let mut changed = false;
+        let mut changed = self.create.poll(clock);
         if self.copied.is_some_and(|(_, until)| clock >= until) {
             self.copied = None;
             changed = true;
@@ -218,6 +243,13 @@ impl Jwt {
         let lines: Vec<String> = json_lines(value).into_iter().map(|l| l.text).collect();
         Some(lines.join("\n"))
     }
+}
+
+/// Whether the claims have a time.
+fn has_time_claims(payload: &Value) -> bool {
+    ["iat", "nbf", "exp"]
+        .iter()
+        .any(|c| payload.get(c).is_some())
 }
 
 // Handlers for the page's controls.

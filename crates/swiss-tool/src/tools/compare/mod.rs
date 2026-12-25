@@ -10,53 +10,21 @@ pub use view::page;
 
 use std::path::{Path, PathBuf};
 
-use rune::{ClipboardContent, FileDialogOptions, Latest, LiveRegion, TextEdit, Tx, Waker};
+use rune::{Latest, Tx, Waker};
 use rune_kit::diff::{DiffMode, DiffState};
 use swiss_core::compare::{Ignore, lines};
 
-use crate::State;
+use super::pane::{self, Read, Slot};
+pub use super::pane::{Pane, Which};
 
 /// Above this many lines in total, comparing runs on a worker.
 const ON_WORKER: usize = 10_000;
-/// The largest file a pane opens.
-const FILE_LIMIT: u64 = 10 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Layout {
     #[default]
     SideBySide,
     Inline,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Which {
-    Original,
-    Changed,
-}
-
-/// One of the two texts.
-#[derive(Default)]
-pub struct Pane {
-    pub edit: TextEdit,
-    /// The file the text came from.
-    pub file: Option<String>,
-    pub error: Option<String>,
-    reads: Latest<Result<(String, String), String>>,
-}
-
-impl Pane {
-    /// "Original · appsettings.json", "Original · pasted", or "Original" while empty.
-    pub fn label(&self, which: Which) -> String {
-        let name = match which {
-            Which::Original => "Original",
-            Which::Changed => "Changed",
-        };
-        match (&self.file, self.edit.text.is_empty()) {
-            (Some(file), _) => format!("{name} · {file}"),
-            (None, false) => format!("{name} · pasted"),
-            (None, true) => name.to_owned(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -103,36 +71,11 @@ impl Default for Compare {
     }
 }
 
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
-fn too_large(name: &str) -> String {
-    format!("{name} is larger than 10 MB. Files up to 10 MB can be compared.")
-}
-
-fn read_text(path: PathBuf) -> Result<(String, String), String> {
-    let name = file_name(&path);
-    let bytes = std::fs::read(&path)
-        .map_err(|_| format!("{name} could not be read. It may be open in another program."))?;
-    if bytes.len() as u64 > FILE_LIMIT {
-        return Err(too_large(&name));
-    }
-    match String::from_utf8(bytes) {
-        Ok(text) if !text.contains('\0') => Ok((name, text)),
-        _ => Err(format!(
-            "{name} is not text. Only UTF-8 text files can be compared."
-        )),
-    }
-}
-
 impl Compare {
     pub fn setup(&mut self, waker: Waker) {
         self.jobs.set_waker(waker.clone());
-        self.original.reads.set_waker(waker.clone());
-        self.changed.reads.set_waker(waker);
+        self.original.set_waker(waker.clone());
+        self.changed.set_waker(waker);
     }
 
     pub fn pane(&self, which: Which) -> &Pane {
@@ -183,10 +126,7 @@ impl Compare {
 
     /// Typed or pasted text. Pasting forgets the file the text came from.
     pub fn set_text(&mut self, which: Which, text: &str) {
-        let pane = self.pane_mut(which);
-        pane.edit.replace_text(text);
-        pane.file = None;
-        pane.error = None;
+        self.pane_mut(which).set_text(text);
         self.recompute();
     }
 
@@ -216,12 +156,7 @@ impl Compare {
 
     /// Starts reading `path` into a pane. The pane keeps its text until the read succeeds.
     pub fn load_path(&mut self, which: Which, path: &Path) {
-        let pane = self.pane_mut(which);
-        pane.error = None;
-        match std::fs::metadata(path) {
-            Ok(meta) if meta.len() > FILE_LIMIT => pane.error = Some(too_large(&file_name(path))),
-            _ => pane.reads.request(path.to_path_buf(), read_text),
-        }
+        self.pane_mut(which).load_path(path, "compared");
     }
 
     /// Takes dropped files on a pane: the first one.
@@ -236,19 +171,10 @@ impl Compare {
         let mut changed = false;
         let mut reloaded = false;
         for which in [Which::Original, Which::Changed] {
-            let pane = self.pane_mut(which);
-            match pane.reads.take() {
-                Some(Ok((name, text))) => {
-                    pane.edit.replace_text(&text);
-                    pane.file = Some(name);
-                    pane.error = None;
-                    reloaded = true;
-                }
-                Some(Err(message)) => {
-                    pane.error = Some(message);
-                    changed = true;
-                }
-                None => {}
+            match self.pane_mut(which).poll() {
+                Read::Loaded => reloaded = true,
+                Read::Failed => changed = true,
+                Read::Nothing => {}
             }
         }
         if reloaded {
@@ -265,36 +191,22 @@ impl Compare {
 
 // Handlers for the page's controls.
 
-pub fn paste(which: Which, tx: &mut Tx) {
-    tx.read_clipboard(
-        move |s: &mut State, content: &ClipboardContent, tx: &mut Tx| {
-            let text = content.text();
-            if text.is_empty() {
-                let message = "There is no text on the clipboard to paste.";
-                s.compare.pane_mut(which).error = Some(message.into());
-                tx.announce(message, LiveRegion::Polite);
-            } else {
-                s.compare.set_text(which, text);
-            }
+fn slot(which: Which) -> Slot {
+    Slot {
+        pane: match which {
+            Which::Original => |s| &mut s.compare.original,
+            Which::Changed => |s| &mut s.compare.changed,
         },
-    );
+        changed: |s| s.compare.recompute(),
+        can: "compared",
+        title: "Choose a text file",
+    }
+}
+
+pub fn paste(which: Which, tx: &mut Tx) {
+    pane::paste(slot(which), tx);
 }
 
 pub fn choose_file(which: Which, tx: &mut Tx) {
-    let options = FileDialogOptions {
-        title: "Choose a text file".into(),
-        add_to_recent: false,
-        ..Default::default()
-    };
-    tx.open_file(
-        options,
-        move |s: &mut State, result, _tx: &mut Tx| match result {
-            Ok(Some(path)) => s.compare.load_path(which, &path),
-            Ok(None) => {}
-            Err(_) => {
-                s.compare.pane_mut(which).error =
-                    Some("The file picker could not be opened.".into())
-            }
-        },
-    );
+    pane::choose_file(slot(which), tx);
 }

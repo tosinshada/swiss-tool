@@ -206,14 +206,22 @@ fn copy_gives_the_token_as_entered_and_the_payload_indented() {
 }
 
 #[test]
-fn a_two_part_input_explains_itself_and_clears_when_fixed() {
+fn a_one_part_input_explains_itself_and_clears_when_fixed() {
     let mut rt = page();
-    let two = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0";
-    type_into(&mut rt, "jwt-input", two);
-    assert_eq!(rt.state.jwt.input.text, two, "the input is kept");
-    assert!(tree(&rt).contains("A token has three parts separated by dots. This input has two."));
+    let one = "eyJhbGciOiJIUzI1NiJ9";
+    type_into(&mut rt, "jwt-input", one);
+    assert_eq!(rt.state.jwt.input.text, one, "the input is kept");
+    assert!(
+        tree(&rt).contains("A token has three parts separated by dots. This input has one part.")
+    );
     assert!(rt.find("jwt-payload-card").is_none());
 
+    typed(&mut rt, ".eyJzdWIiOiJ4In0");
+    rt.frame(0.1);
+    // Two parts are a token whose signature is missing: nothing to check, so no key entry.
+    assert_eq!(rt.state.jwt.outcome.title(), "No signature");
+    assert!(tree(&rt).contains("can be read but not trusted"));
+    assert!(rt.find("jwt-key").is_none());
     typed(&mut rt, ".c2ln");
     rt.frame(0.1);
     assert!(rt.find("jwt-error").is_none());
@@ -362,4 +370,368 @@ fn keyboard_only() {
         .find(|e| e.key.as_deref() == Some("jwt-signature-result"))
         .unwrap();
     assert_eq!(result.role, "status", "the result is a live status");
+}
+
+// Create.
+
+use super::create::Signed;
+use swiss_core::jwt::ALGORITHMS;
+
+fn fixture(path: &str) -> String {
+    let root = env!("CARGO_MANIFEST_DIR");
+    std::fs::read_to_string(format!("{root}/../swiss-core/tests/fixtures/{path}")).unwrap()
+}
+
+fn alg(name: &str) -> usize {
+    ALGORITHMS.iter().position(|a| *a == name).unwrap()
+}
+
+fn create_page(prepare: impl FnOnce(&mut create::Create)) -> Runtime<State> {
+    page_with(|s| {
+        s.clock = Clock::DESIGN;
+        s.jwt.set_mode(Mode::Create);
+        prepare(&mut s.jwt.create);
+    })
+}
+
+fn made(s: &State) -> Option<&str> {
+    match &s.jwt.create.signed {
+        Signed::Token(token) => Some(token),
+        _ => None,
+    }
+}
+
+fn decoded(part: &str) -> Vec<u8> {
+    swiss_core::base64::decode(part, swiss_core::base64::Alphabet::UrlSafe).unwrap()
+}
+
+fn header_of(s: &State) -> String {
+    let part = made(s).unwrap().split('.').next().unwrap();
+    let bytes = decoded(part);
+    String::from_utf8(bytes).unwrap()
+}
+
+#[test]
+fn create_starts_with_hs256_and_says_what_is_missing() {
+    let mut rt = page();
+    assert_eq!(rt.state.jwt.mode, Mode::Decode);
+    click(&mut rt, "jwt-mode-create");
+    let c = &rt.state.jwt.create;
+    assert_eq!(
+        (c.alg(), c.typ.text.as_str(), c.lifetime),
+        ("HS256", "JWT", 1)
+    );
+    assert!(c.payload.text.is_empty());
+    let shown = tree(&rt);
+    assert!(shown.contains("Add claims and a key to create a token"));
+    assert!(!ALGORITHMS.contains(&"none"));
+    assert!(rt.find("jwt-paste").is_none(), "Decode's Paste is not here");
+}
+
+#[test]
+fn each_mode_keeps_its_own_input() {
+    let mut rt = page_with(|s| {
+        s.jwt.secret.replace_text(fixtures::HS_SECRET.trim());
+        s.jwt.set_text(fixtures::HS256_TOKEN);
+    });
+    assert!(verified(&rt.state));
+    click(&mut rt, "jwt-mode-create");
+    type_into(&mut rt, "jwt-claims", "{}");
+    click(&mut rt, "jwt-mode-decode");
+    assert!(verified(&rt.state));
+    assert!(tree(&rt).contains("Signature verified"));
+    click(&mut rt, "jwt-mode-create");
+    assert_eq!(rt.state.jwt.create.payload.text, "{}");
+}
+
+#[test]
+fn a_known_token_as_typed() {
+    let mut rt = create_page(|_| {});
+    click(&mut rt, "jwt-claims");
+    typed(
+        &mut rt,
+        r#"{"sub":"1234567890","name":"John Doe","iat":1516239022}"#,
+    );
+    rt.frame(0.1);
+    assert!(tree(&rt).contains("Add a key to create a token"));
+    click(&mut rt, "jwt-signing-open");
+    type_into(&mut rt, "jwt-signing-key", "your-256-bit-secret");
+    click(&mut rt, "jwt-signing-done");
+    rt.frame(0.1);
+    assert_eq!(
+        made(&rt.state),
+        Some(
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+        )
+    );
+    let shown = tree(&rt);
+    assert!(shown.contains("SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"));
+    assert!(shown.contains("The secret is 19 bytes. HS256 needs at least 32 to be safe."));
+    assert!(shown.contains("19-byte secret · hidden"));
+    assert!(shown.contains("signed with HS256"));
+    assert!(shown.contains("this token never expires"));
+    let token = made(&rt.state).unwrap().to_owned();
+    let copied = crate::tests::copied_by(&mut rt, |rt| click(rt, "jwt-create-copy"));
+    assert_eq!(copied, token);
+}
+
+#[test]
+fn claims_that_cannot_be_signed() {
+    let mut rt = create_page(|c| {
+        c.set_key("a secret");
+        c.set_payload("[1, 2]");
+    });
+    let shown = tree(&rt);
+    assert!(shown.contains("the claims must be a JSON object"));
+    assert!(shown.contains("Fix the claims to create a token"));
+    assert!(rt.find("jwt-signed").is_none());
+
+    rt.update(|s, _| {
+        s.jwt.create.set_payload("{\"a\": 1,\n\"a\": 2}");
+    });
+    rt.frame(0.1);
+    assert!(tree(&rt).contains("Line 2, column 1"));
+    click(&mut rt, "jwt-claims-error-go");
+    let edit = &rt.state.jwt.create.payload;
+    assert!(edit.focused);
+    assert_eq!(edit.focus, 9);
+}
+
+#[test]
+fn key_id_and_type_go_into_the_header() {
+    let mut rt = create_page(|c| {
+        c.set_alg(alg("RS256"));
+        c.set_payload("{}");
+        c.set_key(&fixture("keys/rsa-2048-test.key.pem"));
+    });
+    type_into(&mut rt, "jwt-kid", "2026-12-test");
+    wait_for(&mut rt, |s| made(s).is_some());
+    assert_eq!(
+        header_of(&rt.state),
+        r#"{"alg":"RS256","typ":"JWT","kid":"2026-12-test"}"#
+    );
+    rt.update(|s, _| {
+        s.jwt.create.typ.replace_text("");
+        s.jwt.create.kid.replace_text("");
+        s.jwt.create.sign();
+    });
+    wait_for(&mut rt, |s| made(s).is_some());
+    assert_eq!(header_of(&rt.state), r#"{"alg":"RS256"}"#);
+}
+
+#[test]
+fn set_times_adds_or_replaces_them() {
+    let mut rt = create_page(|c| c.set_payload(r#"{"sub": "test"}"#));
+    assert!(tree(&rt).contains("this token never expires"));
+    click(&mut rt, "jwt-set-times");
+    let text = &rt.state.jwt.create.payload.text;
+    assert_eq!(
+        swiss_core::jwt::claims(text).unwrap(),
+        r#"{"sub":"test","iat":1797532200,"exp":1797535800}"#
+    );
+    let shown = tree(&rt);
+    assert!(shown.contains("Expires in 1 hour"));
+    assert!(!shown.contains("this token never expires"));
+
+    rt.update(|s, _| s.jwt.create.lifetime = 3);
+    click(&mut rt, "jwt-set-times");
+    assert!(rt.state.jwt.create.payload.text.contains("1800124200"));
+}
+
+/// No line of the key's text is anywhere the screen or a screen reader can show it.
+fn assert_not_shown(rt: &Runtime<State>, key: &str) {
+    let shown = tree(rt);
+    let elements = format!("{:?}", rt.elements());
+    for line in key.lines().filter(|l| l.len() > 20 && !l.contains("KEY")) {
+        assert!(!shown.contains(line) && !elements.contains(line), "{line}");
+    }
+}
+
+#[test]
+fn a_private_key_stays_hidden_until_show() {
+    let key = fixture("keys/ec-p256-test.key.pem");
+    let mut rt = create_page(|c| {
+        c.set_alg(alg("ES256"));
+        c.set_payload("{}");
+    });
+    click(&mut rt, "jwt-signing-open");
+    let board = rune::clipboard::memory();
+    board.set_content(ClipboardContent::new(key.as_str()));
+    rt.use_clipboard(&board);
+    click(&mut rt, "jwt-signing-paste");
+    wait_for(&mut rt, |s| s.jwt.create.has_key());
+    rt.frame(0.1);
+    assert_eq!(
+        rt.state.jwt.create.private.text, key,
+        "line breaks are kept"
+    );
+    assert!(tree(&rt).contains("P-256 private key"));
+    assert!(made(&rt.state).is_some());
+    assert_not_shown(&rt, &key);
+
+    click(&mut rt, "jwt-signing-show");
+    assert!(rt.state.jwt.create.private.is_revealed());
+    click(&mut rt, "jwt-signing-done");
+    assert!(
+        rt.state.jwt.create.private.is_masked(),
+        "hidden with the dialog"
+    );
+    assert_not_shown(&rt, &key);
+
+    // Hidden again on leaving the page, and in the other mode.
+    rt.update(|s, _| {
+        s.jwt.create.private.set_revealed(true);
+        s.go_at(Page::Home, DESIGN_NOW);
+    });
+    assert!(rt.state.jwt.create.private.is_masked());
+    rt.update(|s, _| {
+        s.jwt.create.private.set_revealed(true);
+        s.jwt.set_mode(Mode::Decode);
+    });
+    assert!(rt.state.jwt.create.private.is_masked());
+}
+
+#[test]
+fn keys_that_do_not_suit_the_algorithm() {
+    for (algorithm, key, said) in [
+        ("RS256", "keys/rsa-2048-test.pub.pem", "private key"),
+        ("ES256", "keys/ec-p384-test.key.pem", "ES256 needs a P-256"),
+    ] {
+        let rt = create_page(|c| {
+            c.set_alg(alg(algorithm));
+            c.set_payload("{}");
+            c.set_key(&fixture(key));
+        });
+        let shown = tree(&rt);
+        assert!(shown.contains(said), "{algorithm}: {said}");
+        assert!(shown.contains("Fix the signing key to create a token"));
+        assert!(made(&rt.state).is_none());
+    }
+    let rt = create_page(|c| {
+        c.set_alg(alg("RS256"));
+        c.set_payload("{}");
+        c.set_key(
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----",
+        );
+    });
+    assert!(tree(&rt).to_lowercase().contains("password-protected"));
+}
+
+/// Every algorithm, opened in Decode with the matching secret or public key.
+#[test]
+fn every_algorithm_verifies_in_decode() {
+    for name in ALGORITHMS {
+        let (private, public) = match name {
+            "ES256" => ("keys/ec-p256-test.key.pem", "keys/ec-p256-test.pub.pem"),
+            "ES384" => ("keys/ec-p384-test.key.pem", "keys/ec-p384-test.pub.pem"),
+            "EdDSA" => ("keys/ed25519-test.key.pem", "keys/ed25519-test.pub.pem"),
+            _ if name.starts_with("HS") => ("tokens/hs-secret-test.txt", ""),
+            _ => ("keys/rsa-2048-test.key.pem", "keys/rsa-2048-test.pub.pem"),
+        };
+        let mut rt = create_page(|c| {
+            c.set_alg(alg(name));
+            c.set_payload(r#"{"sub": "test"}"#);
+            c.set_key(fixture(private).trim());
+        });
+        rt.update(|s, _| {
+            s.jwt.secret.replace_text(fixtures::HS_SECRET.trim());
+            if !public.is_empty() {
+                s.jwt.public.replace_text(fixture(public));
+            }
+        });
+        wait_for(&mut rt, |s| made(s).is_some());
+        rt.frame(0.1);
+        let token = made(&rt.state).unwrap().to_owned();
+        click(&mut rt, "jwt-open-in-decode");
+        assert_eq!(rt.state.jwt.mode, Mode::Decode, "{name}");
+        assert_eq!(rt.state.jwt.input.text, token);
+        assert!(verified(&rt.state), "{name}: {:?}", rt.state.jwt.outcome);
+        assert!(tree(&rt).contains("Signature verified"));
+    }
+}
+
+#[test]
+fn only_the_newest_rsa_token_is_kept() {
+    let mut rt = create_page(|c| {
+        c.set_alg(alg("PS256"));
+        c.set_key(&fixture("keys/rsa-2048-test.key.pem"));
+        for i in 0..5 {
+            c.set_payload(&format!("{{\"n\": {i}}}"));
+        }
+    });
+    wait_for(&mut rt, |s| made(s).is_some());
+    let payload = made(&rt.state)
+        .unwrap()
+        .split('.')
+        .nth(1)
+        .unwrap()
+        .to_owned();
+    let bytes = decoded(&payload);
+    assert_eq!(bytes, br#"{"n":4}"#);
+    // The last token stays on screen while the next one is signed.
+    rt.update(|s, _| s.jwt.create.set_payload("{}"));
+    assert!(matches!(
+        &rt.state.jwt.create.signed,
+        Signed::Working(Some(_))
+    ));
+}
+
+#[test]
+fn a_handed_over_token_opens_in_decode() {
+    let mut rt = create_page(|_| {});
+    rt.update(|s, _| {
+        s.jwt
+            .receive(crate::handoff::Handoff::text(fixtures::HS256_TOKEN));
+    });
+    assert_eq!(rt.state.jwt.mode, Mode::Decode);
+    assert!(rt.state.jwt.decoded.is_ok());
+}
+
+#[test]
+fn the_signing_dialog_works_with_the_keyboard() {
+    let mut rt = create_page(|_| {});
+    tab_to(&mut rt, "jwt-signing-open");
+    press(&mut rt, Key::Enter, Mods::default());
+    rt.frame(0.1);
+    assert!(rt.state.jwt.create.dialog_open);
+    assert_eq!(focused(&rt).as_deref(), Some("jwt-signing-paste"));
+    tab_to(&mut rt, "jwt-signing-key");
+    typed(&mut rt, "secret");
+    press(&mut rt, Key::Escape, Mods::default());
+    rt.frame(0.1);
+    assert!(!rt.state.jwt.create.dialog_open);
+    assert_eq!(focused(&rt).as_deref(), Some("jwt-signing-open"));
+    assert!(tree(&rt).contains("Change key"));
+}
+
+#[test]
+fn nothing_about_a_new_token_is_saved() {
+    let dir = crate::prefs::tests::TempDir::new();
+    let store = crate::prefs::Store::at(dir.file());
+    let path = std::path::PathBuf::from(store.path().expect("a file-backed store"));
+    let mut state = State::from_saved(store.load(), store);
+    state.go_at(
+        Page::Tool(swiss_core::catalog::find("jwt").unwrap()),
+        DESIGN_NOW,
+    );
+    let key = fixture("keys/ec-p256-test.key.pem");
+    let mut tokens = Vec::new();
+    for (name, key) in [("HS256", "a-shared-secret-for-this-test"), ("ES256", &key)] {
+        let c = &mut state.jwt.create;
+        c.set_alg(alg(name));
+        c.set_payload(r#"{"sub": "someone-private"}"#);
+        c.kid.replace_text("a-key-id");
+        c.set_key(key);
+        tokens.push(made(&state).unwrap().to_owned());
+    }
+    state.go_at(Page::Home, DESIGN_NOW);
+    state.on_close();
+    let saved = std::fs::read_to_string(path).unwrap();
+    assert!(saved.contains("jwt"), "the visit was saved");
+    let mut private = vec!["a-shared-secret", "someone-private", "a-key-id"];
+    private.extend(key.lines().filter(|l| l.len() > 20 && !l.contains("KEY")));
+    private.extend(tokens.iter().flat_map(|t| t.split('.')).map(|p| &p[..16]));
+    for part in private {
+        assert!(!saved.contains(part), "{part} is saved");
+    }
 }

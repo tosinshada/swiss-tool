@@ -15,3 +15,9 @@ The `y_` (must parse) and `n_` (must be rejected) cases from `test_parsing/` in
 formatter's parser is checked against every one. They are byte-for-byte copies: some are not
 valid UTF-8 or contain bare carriage returns on purpose, so `.gitattributes` keeps Git from
 changing them.
+
+## XML
+
+There are no XML files here. The W3C XML Conformance Test Suite was not downloaded; equivalent
+well-formed and not-well-formed cases are written out in the tests of `src/xml.rs`, so there is
+no third-party licence to carry.

@@ -74,6 +74,18 @@ impl Algorithm {
             Algorithm::None => "no key",
         }
     }
+
+    /// The key that signs with this algorithm, for messages.
+    pub(super) fn signs_with(self) -> &'static str {
+        match self {
+            Algorithm::Hmac(_) => "a shared secret",
+            Algorithm::RsaPkcs1(_) | Algorithm::RsaPss(_) => "an RSA private key",
+            Algorithm::Es256 => "a P-256 key",
+            Algorithm::Es384 => "a P-384 key",
+            Algorithm::EdDsa => "an Ed25519 private key",
+            Algorithm::None => "no key",
+        }
+    }
 }
 
 /// The signature card's result.
@@ -92,6 +104,8 @@ pub enum Outcome {
         problem: Option<String>,
     },
     CantCheck(String),
+    /// The signature part is missing or empty, though the header names an algorithm.
+    NoSignature,
     NotSigned,
 }
 
@@ -102,6 +116,7 @@ impl Outcome {
             Outcome::Mismatch { .. } => "Signature does not match",
             Outcome::NotChecked { .. } => "Not checked",
             Outcome::CantCheck(_) => "Can't check",
+            Outcome::NoSignature => "No signature",
             Outcome::NotSigned => "Not signed",
         }
     }
@@ -116,6 +131,9 @@ impl Outcome {
                 "Add the secret or public key to check the signature".into()
             }
             Outcome::CantCheck(why) => why.clone(),
+            Outcome::NoSignature => {
+                "The signature is missing, so the claims can be read but not trusted".into()
+            }
             Outcome::NotSigned => {
                 "The algorithm is none, so anyone could have written this token".into()
             }
@@ -137,6 +155,7 @@ pub enum KeyInput<'a> {
 pub fn check(token: &Token, input: KeyInput<'_>) -> Outcome {
     match Algorithm::from_alg(token.alg()) {
         Ok(Algorithm::None) => return Outcome::NotSigned,
+        _ if token.signature.is_empty() => return Outcome::NoSignature,
         Ok(_) => {}
         Err(why) => return Outcome::CantCheck(why),
     }

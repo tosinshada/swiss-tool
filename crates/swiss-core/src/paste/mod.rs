@@ -1,7 +1,9 @@
 //! Smart paste: what pasted content looks like, and which tools can use it.
 
 use crate::catalog::{self, Tool};
-use crate::{base64, html, id, json, jwt, number_base, pem, timestamp, url, yaml};
+use crate::{
+    base64, csv, html, id, json, json_tree, jwt, number_base, pem, timestamp, url, xml, yaml,
+};
 
 /// Where in a tool pasted text goes, when it is not simply the tool's main input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -13,6 +15,10 @@ pub enum Target {
     HashExpected,
     /// JSON ↔ YAML in the YAML → JSON direction.
     YamlToJson,
+    /// CSV ↔ JSON in the CSV → JSON direction.
+    CsvToJson,
+    /// CSV ↔ JSON in the JSON → CSV direction, shown as a table.
+    JsonToCsvTable,
 }
 
 /// Only this much of pasted text is examined.
@@ -79,7 +85,7 @@ impl Suggestions {
     }
 }
 
-pub const PRIVATE_KEY: &str = "This is a private key. No tool needs one, so nothing is suggested. Keep it out of places it could be copied from.";
+pub const PRIVATE_KEY: &str = "This is a private key. Private keys are never suggested to a tool. To sign a token with it, paste it into JWT, under Create.";
 pub const FALLBACK: &str = "Get a SHA-256 of the text";
 pub const TOKEN_PARTS: &str = "Decode each part on its own";
 
@@ -88,16 +94,20 @@ const TOKEN: u16 = 10;
 const CERTIFICATE: u16 = 20;
 const PUBLIC_KEY: u16 = 30;
 const JSON: u16 = 40;
-const YAML: u16 = 50;
-const URL: u16 = 60;
-const PERCENT: u16 = 70;
-const ENTITIES: u16 = 80;
-const ID: u16 = 90;
-const TIME: u16 = 100;
-const NUMBER: u16 = 110;
-const HASH: u16 = 120;
-const BASE64: u16 = 130;
-const IMAGE: u16 = 140;
+const ESCAPED: u16 = 50;
+const XML: u16 = 60;
+const SQL: u16 = 70;
+const YAML: u16 = 80;
+const CSV: u16 = 90;
+const URL: u16 = 100;
+const PERCENT: u16 = 110;
+const ENTITIES: u16 = 120;
+const ID: u16 = 130;
+const TIME: u16 = 140;
+const NUMBER: u16 = 150;
+const HASH: u16 = 160;
+const BASE64: u16 = 170;
+const IMAGE: u16 = 180;
 
 fn text<'a>(input: &Input<'a>) -> Option<&'a str> {
     match *input {
@@ -156,10 +166,14 @@ fn is_hex(t: &str) -> bool {
 
 pub fn detect_jwt(input: &Input<'_>) -> Option<Match> {
     let t = text(input)?.trim();
-    if t.matches('.').count() == 2
+    if (1..=2).contains(&t.matches('.').count())
         && let Ok(token) = jwt::parse(t)
         && let Some(alg) = token.alg()
     {
+        let two_parts = t.matches('.').count() == 1;
+        if two_parts || (token.signature.is_empty() && !alg.eq_ignore_ascii_case("none")) {
+            return matched(TOKEN, "A token with no signature");
+        }
         let signed = if alg.eq_ignore_ascii_case("none") {
             "not signed".to_owned()
         } else {
@@ -228,9 +242,9 @@ fn yaml_keys(t: &str) -> usize {
         .count()
 }
 
-/// YAML is checked on its first 64 KB, cut at a line end: parsing all of a large paste would
-/// take most of the time smart paste is allowed.
-fn yaml_sample(t: &str) -> &str {
+/// YAML, CSV and SQL are checked on their first 64 KB, cut at a line end: parsing all of a large
+/// paste would take most of the time smart paste is allowed.
+fn sample(t: &str) -> &str {
     const SAMPLE: usize = 64 * 1024;
     if t.len() <= SAMPLE {
         return t;
@@ -251,7 +265,7 @@ pub fn detect_json_yaml(input: &Input<'_>) -> Option<Match> {
         });
     }
     let keys = yaml_keys(t);
-    if keys == 0 || !yaml::is_mapping(yaml_sample(t)) {
+    if keys == 0 || !yaml::is_mapping(sample(t)) {
         return None;
     }
     Some(Match {
@@ -259,6 +273,213 @@ pub fn detect_json_yaml(input: &Input<'_>) -> Option<Match> {
         reason: format!("YAML with {}", plural(keys, "key", "keys")),
         target: Target::YamlToJson,
     })
+}
+
+/// An array of objects, to see as a table.
+pub fn detect_json_rows(input: &Input<'_>) -> Option<Match> {
+    let t = text(input)?;
+    let inner = t.trim_start().strip_prefix('[')?.trim_start();
+    if !inner.starts_with('{') || !is_json(t) {
+        return None;
+    }
+    let index = json_tree::Index::new(t, false).ok()?;
+    index
+        .children(0)
+        .all(|id| index.kind(id) == json_tree::Kind::Object)
+        .then(|| Match {
+            rank: JSON + 2,
+            reason: format!(
+                "{}, to see as a table",
+                plural(index.count(0), "object", "objects")
+            ),
+            target: Target::JsonToCsvTable,
+        })
+}
+
+/// Rows of the same width under a line of names, or an array of objects.
+pub fn detect_csv(input: &Input<'_>) -> Option<Match> {
+    if let Some(rows) = detect_json_rows(input) {
+        return Some(rows);
+    }
+    let t = sample(text(input)?);
+    let separator = csv::detect(t).separator;
+    // The sample may end inside a quoted field, so what was read before an error counts.
+    let records = csv::readable(t, separator);
+    let columns = records.first()?.fields.len();
+    let names = records[0].fields.iter().all(|f| {
+        let name = f.text(t);
+        !name.starts_with(' ') && name.chars().any(char::is_alphabetic)
+    });
+    let even = records.iter().all(|r| r.fields.len() == columns);
+    let enough = columns >= 2 && records.len() >= 2 && (records.len() >= 3 || columns >= 3);
+    (names && even && enough).then(|| Match {
+        rank: CSV,
+        reason: format!("CSV with {columns} columns"),
+        target: Target::CsvToJson,
+    })
+}
+
+pub fn detect_escape(input: &Input<'_>) -> Option<Match> {
+    let t = text(input)?.trim();
+    (t.len() > 2 && t.starts_with('"') && t.contains('\\') && json::is_valid(t))
+        .then_some(())
+        .and_then(|()| matched(ESCAPED, "An escaped string"))
+}
+
+pub fn detect_xml(input: &Input<'_>) -> Option<Match> {
+    let t = text(input)?.trim();
+    (t.starts_with('<') && xml::is_well_formed(t))
+        .then_some(())
+        .and_then(|()| matched(XML, format!("Well-formed XML, {}", size(t.len()))))
+}
+
+/// The words and signs of a query's start: enough to tell a statement from a sentence.
+fn sql_words(t: &str) -> Vec<&str> {
+    let mut rest = t.trim_start();
+    loop {
+        let after = if rest.starts_with("--") {
+            rest.find('\n').map(|i| i + 1)
+        } else if rest.starts_with("/*") {
+            rest.find("*/").map(|i| i + 2)
+        } else {
+            break;
+        };
+        match after {
+            Some(i) => rest = rest[i..].trim_start(),
+            None => return Vec::new(),
+        }
+    }
+    let word = |c: char| c.is_alphanumeric() || "_@#$.[]\"`:".contains(c);
+    let mut words = Vec::new();
+    while !rest.is_empty() {
+        let end = rest.find(|c| !word(c)).unwrap_or(rest.len());
+        let end = if end == 0 {
+            rest.chars().next().map_or(1, char::len_utf8)
+        } else {
+            end
+        };
+        words.push(&rest[..end]);
+        rest = rest[end..].trim_start();
+    }
+    words
+}
+
+pub fn detect_sql(input: &Input<'_>) -> Option<Match> {
+    const FIRST: [&str; 13] = [
+        "SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "WITH", "EXEC",
+        "EXECUTE", "MERGE", "TRUNCATE", "DECLARE",
+    ];
+    let t = text(input)?;
+    let start = t.trim_start();
+    // Most text is turned away here, before anything is split into words.
+    let first = start.split(|c: char| !c.is_ascii_alphabetic()).next()?;
+    let commented = start.starts_with("--") || start.starts_with("/*");
+    if !commented && !FIRST.iter().any(|w| first.eq_ignore_ascii_case(w)) {
+        return None;
+    }
+    let words = sql_words(sample(t));
+    let is = |i: usize, options: &[&str]| {
+        words
+            .get(i)
+            .is_some_and(|w| options.iter().any(|o| w.eq_ignore_ascii_case(o)))
+    };
+    // A sentence has "the list" where a query has a name.
+    let named = |i: usize| {
+        words
+            .get(i)
+            .is_some_and(|w| w.starts_with(|c: char| c.is_alphabetic() || "_@#$[\"`".contains(c)))
+            && !is(
+                i,
+                &[
+                    "the", "a", "an", "your", "my", "our", "this", "that", "these", "those",
+                    "each", "every", "all", "any", "one",
+                ],
+            )
+    };
+    let find = |from: usize, word: &str| {
+        words
+            .iter()
+            .skip(from)
+            .position(|w| w.eq_ignore_ascii_case(word))
+            .map(|i| i + from)
+    };
+    if is(0, &["EXEC", "EXECUTE"]) {
+        let procedure = words.get(1)?.to_ascii_lowercase().replace(['[', ']'], "");
+        if procedure.ends_with("sp_executesql") {
+            return matched(SQL, "An sp_executesql call to expand");
+        }
+    }
+    let query = if is(0, &["SELECT"]) {
+        find(1, "FROM").is_some_and(|from| {
+            let list = &words[1..from];
+            // Two words with nothing between them are an alias in a query, and a sentence more
+            // often: ask for a sign or AS as well.
+            let plain = list.len() == 1
+                || list.iter().any(|w| {
+                    ["*", ",", "(", "=", "+", "'"].contains(w) || w.eq_ignore_ascii_case("AS")
+                })
+                || (is(1, &["DISTINCT", "ALL"]) && list.len() == 2);
+            let derived = is(from + 1, &["("]);
+            !list.is_empty() && plain && (derived || named(from + 1))
+        })
+    } else if is(0, &["INSERT"]) {
+        is(1, &["INTO"]) && named(2) && is(3, &["(", "VALUES", "SELECT", "DEFAULT", "WITH"])
+    } else if is(0, &["UPDATE"]) {
+        named(1) && find(2, "SET").is_some_and(|set| set <= 4 && is(set + 2, &["="]))
+    } else if is(0, &["DELETE"]) {
+        is(1, &["FROM"]) && named(2) && (words.len() == 3 || is(3, &["WHERE", ";"]))
+    } else if is(0, &["CREATE", "ALTER", "DROP", "TRUNCATE"]) {
+        let kind = |w: &&str| {
+            [
+                "TABLE",
+                "VIEW",
+                "INDEX",
+                "PROCEDURE",
+                "PROC",
+                "FUNCTION",
+                "TRIGGER",
+                "SCHEMA",
+                "DATABASE",
+                "SEQUENCE",
+            ]
+            .iter()
+            .any(|k| w.eq_ignore_ascii_case(k))
+        };
+        words
+            .iter()
+            .take(6)
+            .skip(1)
+            .position(kind)
+            .map(|i| i + 1)
+            .is_some_and(|i| {
+                let i = if is(i + 1, &["IF"]) {
+                    find(i, "EXISTS").unwrap_or(i)
+                } else {
+                    i
+                };
+                let next: &[&str] = &[
+                    "(", ";", "ADD", "DROP", "ALTER", "MODIFY", "RENAME", "AS", "ON", "SET", ",",
+                    "BEGIN", "@",
+                ];
+                named(i + 1) && (words.len() == i + 2 || is(i + 2, next))
+            })
+    } else if is(0, &["WITH"]) {
+        let name = if is(1, &["RECURSIVE"]) { 2 } else { 1 };
+        let body = if is(name + 1, &["("]) {
+            find(name, ")").map_or(0, |i| i + 1)
+        } else {
+            name + 1
+        };
+        named(name) && is(body, &["AS"]) && words[body..].iter().take(4).any(|w| *w == "(")
+    } else if is(0, &["MERGE"]) {
+        find(1, "USING").is_some() && find(1, "MATCHED").is_some()
+    } else {
+        // EXEC and DECLARE: only SQL Server's names start with @.
+        is(0, &["EXEC", "EXECUTE", "DECLARE"]) && words.iter().take(3).any(|w| w.starts_with('@'))
+    };
+    query
+        .then_some(())
+        .and_then(|()| matched(SQL, "A SQL query"))
 }
 
 fn has_percent_escape(t: &str) -> bool {

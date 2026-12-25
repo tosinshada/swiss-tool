@@ -2,8 +2,9 @@ Swiss Tool {version}
 ====================
 
 Swiss Tool is a set of everyday developer tools for Windows: Base64, JWT,
-certificates, keys, hashes, passwords, QR codes, JSON and YAML, timestamps,
-number bases, UUIDs, regular expressions, text compare and more.
+certificates, keys, hashes, passwords, QR codes, string escapes, JSON, YAML,
+CSV, XML and SQL, text compare, timestamps, number bases, UUIDs,
+regular expressions and more.
 
 It works entirely offline. Nothing you paste, open or create leaves this PC.
 

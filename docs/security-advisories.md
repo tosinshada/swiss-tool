@@ -20,7 +20,7 @@ Checked on 18 December 2026 (advisory database of that day, 1,662 advisories, 20
 
 | Crate | Version | Used for | Notes |
 |---|---|---|---|
-| `rsa` | 0.10.0 | Verifying RS and PS signatures, making RSA keys | RUSTSEC-2023-0071 ("Marvin", timing leak in private-key operations) is fixed from 0.10.0, which moved to constant-time `crypto-bigint`. Swiss Tool never decrypts or signs with RSA in any case. |
+| `rsa` | 0.10.0 | Verifying RS and PS signatures, making RSA keys, signing tokens | RUSTSEC-2023-0071 ("Marvin", timing leak in private-key operations) is fixed from 0.10.0, which moved to constant-time `crypto-bigint`. Since JWT's Create was added, Swiss Tool signs with RSA. It signs only on this PC, when the user gives it a key, with nobody else to time it, and with blinding from the OS random source. It never decrypts with RSA. |
 | `p256`, `p384` | 0.14.0 | ES256 and ES384, EC keys | |
 | `ed25519-dalek` | 3.0.0 | EdDSA, Ed25519 keys | RUSTSEC-2022-0093 affects versions before 2.0 only. |
 | `sha1`, `sha2`, `hmac` | 0.11, 0.11, 0.13 | Fingerprints, HS signatures, JWK thumbprints | SHA-1 is used only for certificate fingerprints, never for security decisions. |
@@ -57,3 +57,9 @@ Checked on 18 December 2026 (advisory database of that day, 1,662 advisories, 23
 | `winresource` | 0.1.34 | Compiling the icon and version details into `SwissTool.exe` | Build-time only (a build dependency), so none of its code ships in the app. Default features off: no `toml`. Brings in `version_check`. Uses `rc.exe` from the Windows SDK. |
 | `cargo-about` | 0.9.3 | Generating `THIRD-PARTY-NOTICES.txt` for the release downloads | A developer tool installed with `cargo install cargo-about --version 0.9.3 --locked --features cli`, not a dependency of the app. The release workflow downloads its makers' own build instead, `cargo-about-0.9.3-x86_64-pc-windows-msvc.tar.gz`, and checks its SHA-256: `9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02`. Change the version and the hash here and in the workflow together. No advisories in the database. |
 | Inno Setup | 6.7.1 | Building the installer | A developer tool from [jrsoftware.org](https://jrsoftware.org), already on GitHub's Windows runners; here, `winget install --id JRSoftware.InnoSetup --version 6.7.1 --scope user`. Its own installer and uninstaller code ships in the setup `.exe` and the installed uninstaller, not in the app. Added on 19 December 2026. `cargo audit` does not cover it, so check its [release notes](https://jrsoftware.org/files/is6-whatsnew.htm) before a release. |
+
+### Checked for the developer data tools
+
+Checked on 24 December 2026. String escape, the JSON tree, CSV ↔ JSON and the XML
+and SQL formatters add no crates: their readers are Swiss Tool's own. JWT's Create signs with the
+crates above.

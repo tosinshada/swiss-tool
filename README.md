@@ -9,10 +9,10 @@ Paste anything on the home screen and it suggests the right tool.
   <img src="assets/screenshots/jwt.png" alt="JWT tool in the light theme, showing a decoded token with a verified signature" width="49%">
 </p>
 
-- **Encode and decode:** Base64, URL, HTML entities
-- **Security:** JWT, certificate viewer, key generator, hash, password generator
+- **Encode and decode:** Base64, URL, HTML entities, string escape
+- **Security:** JWT (decode, verify, create), certificate viewer, key generator, hash, password generator
 - **QR codes:** generate and read
-- **Data and conversion:** JSON formatter, JSON ↔ YAML, date and timestamp, number base, UUID
+- **Data and conversion:** JSON formatter and tree, JSON ↔ YAML, CSV ↔ JSON, XML formatter, SQL formatter, date and timestamp, number base, UUID
 - **Text:** regex tester, text compare
 
 ## Install

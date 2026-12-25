@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use rune::{El, LiveRegion, TextEdit, Tx, col, el, icon, row, text, text_input};
 use rune_kit::syntax::{Syntax, SyntaxTheme};
-use rune_kit::{CodeEditor, CodeView};
+use rune_kit::{
+    CodeEditor, CodeView, ControlSize, Select, SelectAppearance, SelectOption, SelectState,
+};
 
 use crate::State;
 use crate::theme::{Theme, icons, ty};
@@ -312,13 +314,26 @@ pub struct CodeInput<'a> {
 }
 
 /// The syntax colours the app uses for JSON and YAML.
-pub fn syntax_theme(t: &Theme) -> SyntaxTheme {
+pub fn syntax_theme(language: Option<&str>, t: &Theme) -> SyntaxTheme {
     let w = &t.w;
-    SyntaxTheme::from_kit(&t.k)
+    let theme = SyntaxTheme::from_kit(&t.k)
         .with(Syntax::Property, w.json_key)
         .with(Syntax::String, w.json_string)
         .with(Syntax::Number, w.json_number)
-        .with(Syntax::Punctuation, w.json_punct)
+        .with(Syntax::Punctuation, w.json_punct);
+    if !matches!(language, Some("sql" | "xml")) {
+        return theme;
+    }
+    // SQL and XML use the same colours: keywords and tag names as keys, attribute names as
+    // numbers, and names in SQL as text.
+    theme
+        .with(Syntax::Keyword, w.json_key)
+        .with(Syntax::Attribute, w.json_number)
+        .with(Syntax::Operator, w.json_punct)
+        .with(Syntax::Comment, w.faint)
+        .with(Syntax::Type, w.json_key)
+        .with(Syntax::Function, w.text)
+        .with(Syntax::Variable, w.text)
 }
 
 /// A monospace editor in a field, with the accent line along its bottom while focused.
@@ -344,7 +359,7 @@ pub fn code_input(
         .plain()
         .padding(12.0, 10.0)
         .style(ty::MONO)
-        .syntax_theme(syntax_theme(t));
+        .syntax_theme(syntax_theme(c.language, t));
     editor = if c.wrap {
         editor.wrap_anywhere(true)
     } else {
@@ -372,11 +387,30 @@ pub fn code_output(key: &str, label: &str, body: &str, language: Option<&str>, t
         .plain()
         .padding(12.0, 10.0)
         .style(ty::MONO)
-        .syntax_theme(syntax_theme(t));
+        .syntax_theme(syntax_theme(language, t));
     if let Some(language) = language {
         view = view.language(language.to_owned());
     }
     field(t).child(view.build(&t.k).w_full().h_full())
+}
+
+/// The app's look for a kit table with rows `row_height` tall.
+pub fn table_style(row_height: f32, t: &Theme) -> rune_kit::TableStyle {
+    let w = &t.w;
+    rune_kit::TableStyle {
+        row_height,
+        header_height: 30.0,
+        cell_pad: 10.0,
+        font: ty::BODY,
+        mono: ty::MONO,
+        header_font: ty::CAPTION,
+        text: w.text,
+        muted: w.muted,
+        header_text: w.muted,
+        rule: w.card_border,
+        selected: w.accent_soft,
+        ..rune_kit::TableStyle::from_kit(&t.k)
+    }
 }
 
 /// A caption above a control.
@@ -709,4 +743,45 @@ pub fn progress_bar(key: &str, label: &str, share: f64, t: &Theme) -> El {
                 .radius(3.0)
                 .fill(w.accent),
         )
+}
+
+/// What a [`choice`] offers.
+pub struct Choice<'a> {
+    pub key: &'a str,
+    pub label: &'a str,
+    pub options: &'a [&'static str],
+    pub selected: usize,
+    pub width: f32,
+    pub picker: &'a SelectState,
+    pub on_picker: fn(&mut State) -> &mut SelectState,
+    pub on_pick: fn(&mut State, usize),
+}
+
+/// A drop-down list with its caption above it, 32 points tall, for choices with too many options
+/// for [`segmented`](super::segmented).
+pub fn choice(c: Choice<'_>, t: &Theme, overlays: &mut Vec<El>) -> El {
+    let options: Vec<SelectOption> = c
+        .options
+        .iter()
+        .enumerate()
+        .map(|(i, label)| SelectOption::new(i.to_string(), *label))
+        .collect();
+    let current = c.selected.to_string();
+    let (on_picker, on_pick) = (c.on_picker, c.on_pick);
+    let select = Select::options(c.key.to_owned(), &options)
+        .label(c.label.to_owned())
+        .current(Some(&current))
+        .appearance(SelectAppearance::Field)
+        .control_size(ControlSize::Large)
+        .width(c.width)
+        .step_closed(true)
+        .focus_highlight_color(t.w.accent)
+        .open_state(c.picker, on_picker)
+        .on_choose(move |s: &mut State, id: &str, _: &mut Tx| {
+            if let Ok(i) = id.parse() {
+                on_pick(s, i);
+            }
+        })
+        .build(&t.k, overlays);
+    labelled(c.label, row().h(32.0).items_center().child(select), t)
 }

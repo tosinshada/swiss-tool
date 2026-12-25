@@ -16,6 +16,8 @@ use crate::theme::ThemeSetting;
 use crate::tools::base64::Base64;
 use crate::tools::certificate::Certificate;
 use crate::tools::compare::Compare;
+use crate::tools::csv_json::CsvJson;
+use crate::tools::escape::Escape;
 use crate::tools::hash::Hash;
 use crate::tools::html::Html;
 use crate::tools::json::Json;
@@ -26,9 +28,11 @@ use crate::tools::number_base::NumberBase;
 use crate::tools::password::Password;
 use crate::tools::qr::Qr;
 use crate::tools::regex::RegexTester;
+use crate::tools::sql::Sql;
 use crate::tools::timestamp::Timestamp;
 use crate::tools::url::Url;
 use crate::tools::uuid::Uuid;
+use crate::tools::xml::Xml;
 use crate::view::PAGE;
 
 /// The default sidebar width, and the range it can be dragged to.
@@ -83,10 +87,14 @@ pub struct State {
     pub qr: Qr,
     pub url: Url,
     pub html: Html,
+    pub escape: Escape,
     pub hash: Hash,
     pub password: Password,
     pub json: Json,
     pub json_yaml: JsonYaml,
+    pub csv_json: CsvJson,
+    pub xml: Xml,
+    pub sql: Sql,
     pub timestamp: Timestamp,
     pub number_base: NumberBase,
     pub uuid: Uuid,
@@ -138,10 +146,14 @@ impl State {
             qr: Qr::default(),
             url: Url::default(),
             html: Html::default(),
+            escape: Escape::default(),
             hash: Hash::default(),
             password: Password::default(),
             json: Json::default(),
             json_yaml: JsonYaml::default(),
+            csv_json: CsvJson::default(),
+            xml: Xml::default(),
+            sql: Sql::default(),
             timestamp: Timestamp::default(),
             number_base: NumberBase::default(),
             uuid: Uuid::default(),
@@ -167,6 +179,7 @@ impl State {
         // Private material is hidden again whenever the page changes, and passwords are
         // dropped: they are made afresh each time the page opens.
         self.keys.hide();
+        self.jwt.create.hide();
         self.password.drop_all();
         // What was pasted on Home is held only while Home is shown.
         if page != Page::Home {
@@ -214,9 +227,13 @@ impl State {
             "qr" => self.qr.receive(handoff),
             "url" => self.url.receive(handoff),
             "html" => self.html.receive(handoff),
+            "escape" => self.escape.receive(handoff),
             "hash" => self.hash.receive(handoff),
             "json" => self.json.receive(handoff),
             "json-yaml" => self.json_yaml.receive(handoff),
+            "csv-json" => self.csv_json.receive(handoff),
+            "xml" => self.xml.receive(handoff),
+            "sql" => self.sql.receive(handoff),
             "timestamp" => self.timestamp.receive(handoff),
             "number-base" => self.number_base.receive(handoff),
             "uuid" => self.uuid.receive(handoff),

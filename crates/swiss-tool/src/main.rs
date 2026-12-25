@@ -34,8 +34,13 @@ pub fn spec() -> AppSpec<State> {
             s.keys.setup(waker.clone());
             s.qr.setup(waker.clone());
             s.hash.setup(waker.clone());
+            s.escape.setup(waker.clone());
             s.json.setup(waker.clone());
+            s.jwt.setup(waker.clone());
             s.json_yaml.setup(waker.clone());
+            s.csv_json.setup(waker.clone());
+            s.xml.setup(waker.clone());
+            s.sql.setup(waker.clone());
             s.regex.setup(waker.clone());
             s.compare.setup(waker);
         }),
@@ -50,8 +55,12 @@ pub fn spec() -> AppSpec<State> {
                 | s.html.poll(clock)
                 | s.hash.poll(clock, tx)
                 | s.password.poll(clock)
-                | s.json.poll(clock)
+                | s.escape.poll(clock)
+                | s.json.poll(clock, tx)
                 | s.json_yaml.poll(clock)
+                | s.csv_json.poll(clock)
+                | s.xml.poll(clock)
+                | s.sql.poll(clock)
                 | s.number_base.poll(clock)
                 | s.uuid.poll(clock, s.clock.now_ms())
                 | s.regex.poll()

@@ -576,7 +576,8 @@ fn write_value(out: &mut String, value: &Value, level: usize) {
     }
 }
 
-fn json_string(out: &mut String, s: &str) {
+/// Writes `s` as a JSON string.
+pub(crate) fn json_string(out: &mut String, s: &str) {
     out.push('"');
     for c in s.chars() {
         match c {
